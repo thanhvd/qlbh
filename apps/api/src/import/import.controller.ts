@@ -1,5 +1,325 @@
-import { Module } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Module, Post, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import { fold } from '@qlbh/shared';
+import { IsIn, IsOptional, IsString } from 'class-validator';
+import { AuditService } from '../common/audit.service';
+import { AuthUser, CurrentUser, Roles } from '../common/auth';
+import { EventsGateway } from '../common/events.gateway';
+import { isoDate, PrismaService, toDate } from '../common/prisma.service';
+import { OrdersModule } from '../orders/orders.controller';
+import { OrdersService } from '../orders/orders.service';
+import { analyze, Analysis, canonicalName, cleanName, customerKey, CustomerMergeDecision, DateFormat, ProductMapRow, sheetDayTotals } from './parse';
 
-// Tạm thời: module nhập dữ liệu từ Google Sheet đang được viết.
-@Module({})
+export class ImportDto {
+  @IsOptional() @IsIn(['dmy', 'mdy']) dateFormat?: DateFormat;
+  @IsOptional() @IsString() moneyMultiplier?: string;
+  /** JSON: { productMap, customerMerges, expectedTotalOwing } — chỉ dùng cho commit. */
+  @IsOptional() @IsString() decisions?: string;
+}
+
+type CsvFiles = Partial<Record<'prices' | 'orders' | 'debts', Express.Multer.File[]>>;
+
+interface Decisions {
+  productMap?: { sourceName: string; baseName: string; tier: 'retail' | 'wholesale'; effectiveFrom: string }[];
+  customerMerges?: CustomerMergeDecision[];
+  expectedTotalOwing?: number;
+}
+
+const FILES = FileFieldsInterceptor(
+  [
+    { name: 'prices', maxCount: 1 },
+    { name: 'orders', maxCount: 1 },
+    { name: 'debts', maxCount: 1 },
+  ],
+  { limits: { fileSize: 5 * 1024 * 1024 } },
+);
+
+@ApiTags('import')
+@Roles('admin')
+@Controller('import')
+export class ImportController {
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private events: EventsGateway,
+    private orders: OrdersService,
+  ) {}
+
+  private read(files: CsvFiles | undefined, dto: ImportDto): Analysis {
+    const text = (k: keyof CsvFiles) => files?.[k]?.[0]?.buffer.toString('utf8');
+    const input = { prices: text('prices'), orders: text('orders'), debts: text('debts') };
+    if (!input.prices && !input.orders && !input.debts) throw new BadRequestException('Chưa chọn file CSV nào');
+    const k = dto.moneyMultiplier ? Number(dto.moneyMultiplier) : undefined;
+    if (k !== undefined && !(k > 0)) throw new BadRequestException('Hệ số tiền phải > 0');
+    return analyze({ ...input, dateFormat: dto.dateFormat, moneyMultiplier: k });
+  }
+
+  /** Đọc thử: định dạng phát hiện, số lượng, ánh xạ món, gợi ý gộp khách, tòa mới, cảnh báo. */
+  @Post('preview')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FILES)
+  async preview(@UploadedFiles() files: CsvFiles, @Body() dto: ImportDto) {
+    const a = this.read(files, dto);
+    const [products, locations] = await Promise.all([
+      this.prisma.product.findMany({ select: { name: true } }),
+      this.prisma.location.findMany({ select: { code: true } }),
+    ]);
+    const existing = new Set(products.map((p) => fold(p.name)));
+    const known = new Set(locations.map((l) => l.code));
+    return {
+      dateFormat: a.dateFormat,
+      moneyMultiplier: a.moneyMultiplier,
+      counts: {
+        priceRows: a.priceRows.length,
+        ledgerRows: a.ledgerRows,
+        orders: a.orders.length,
+        customers: new Set(a.orders.map((o) => customerKey(o.name, o.locationCode, o.room))).size,
+        debtRows: a.debts.length,
+        debtMatchedOrders: a.debtByOrder.size,
+      },
+      products: a.products.map((p) => ({ ...p, exists: existing.has(fold(p.baseName)) })),
+      customerMerges: a.merges,
+      newLocations: newLocations(a, known),
+      warnings: a.warnings,
+    };
+  }
+
+  @Post('commit')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FILES)
+  async commit(@UploadedFiles() files: CsvFiles, @Body() dto: ImportDto, @CurrentUser() user: AuthUser) {
+    const a = this.read(files, dto);
+    const dec = parseDecisions(dto.decisions);
+    const productMap = applyProductMap(a.products, dec.productMap ?? []);
+    const merges = dec.customerMerges ?? [];
+
+    const counts = await this.prisma.$transaction(
+      async (tx) => {
+        const c = { products: 0, prices: 0, customers: 0, orders: 0, reminders: 0, locations: 0 };
+
+        // Tòa/điểm giao chưa có: tạo mặc định 20 phút, xa.
+        const known = new Set((await tx.location.findMany({ select: { code: true } })).map((l) => l.code));
+        const locs = newLocations(a, known);
+        if (locs.length) c.locations = (await tx.location.createMany({ data: locs.map((code) => ({ code, minutes: 20, far: true })), skipDuplicates: true })).count;
+
+        // Món: gom theo tên gốc (không dấu), dùng lại món đã có.
+        const decimal = new Set(a.orders.flatMap((o) => o.items.filter((i) => !Number.isInteger(i.qty)).map((i) => fold(i.productName))));
+        const byName = new Map((await tx.product.findMany()).map((p) => [fold(p.name), p]));
+        const productOf = new Map<string, number>(); // fold(sourceName) → productId
+        for (const m of productMap) {
+          const key = fold(m.baseName);
+          let p = byName.get(key);
+          const needDecimal = decimal.has(fold(m.sourceName));
+          if (!p) {
+            p = await tx.product.create({ data: { name: m.baseName, unit: m.unit || 'phần', group: m.group, allowDecimal: needDecimal } });
+            byName.set(key, p);
+            c.products++;
+          } else if (needDecimal && !p.allowDecimal) {
+            p = await tx.product.update({ where: { id: p.id }, data: { allowDecimal: true } });
+            byName.set(key, p);
+          }
+          productOf.set(fold(m.sourceName), p.id);
+        }
+
+        // Giá: trùng (món, bậc, ngày) thì BẢNG GIÁ thắng giá suy ra từ SỔ ĐƠN.
+        const prices = new Map<string, { productId: number; tier: string; effectiveFrom: string; price: number; profit: number }>();
+        for (const m of [...productMap].sort((x, y) => (x.source === y.source ? 0 : x.source === 'orders' ? -1 : 1))) {
+          if (!m.price || m.price <= 0) continue;
+          const productId = productOf.get(fold(m.sourceName))!;
+          prices.set(`${productId}|${m.tier}|${m.effectiveFrom}`, { productId, tier: m.tier, effectiveFrom: m.effectiveFrom, price: m.price, profit: m.profit ?? 0 });
+        }
+        for (const p of prices.values()) {
+          const effectiveFrom = toDate(p.effectiveFrom);
+          await tx.price.upsert({
+            where: { productId_tier_effectiveFrom: { productId: p.productId, tier: p.tier, effectiveFrom } },
+            create: { ...p, effectiveFrom, createdById: user.id },
+            update: { price: p.price, profit: p.profit },
+          });
+          c.prices++;
+        }
+
+        // Khách: tên sau gộp + tòa + phòng; khớp khách cũ theo tên hoặc tên khác.
+        const customers = await tx.customer.findMany();
+        const customerOf = new Map<string, (typeof customers)[number]>();
+        const findCustomer = (name: string, loc: string | null, room: string | null) =>
+          customers.find((x) => x.locationCode === loc && x.room === room && [x.name, ...x.aliases].some((n) => fold(n) === fold(name)));
+        const aliasAdds = new Map<number, Set<string>>();
+
+        for (const o of a.orders) {
+          const name = canonicalName(o.name, o.locationCode, o.room, merges);
+          const ck = customerKey(name, o.locationCode, o.room);
+          let cust = customerOf.get(ck) ?? findCustomer(name, o.locationCode, o.room);
+          if (!cust) {
+            cust = await tx.customer.create({ data: { name, locationCode: o.locationCode, room: o.room } });
+            customers.push(cust);
+            c.customers++;
+          }
+          customerOf.set(ck, cust);
+          if (fold(o.name) !== fold(cust.name) && !cust.aliases.some((x) => fold(x) === fold(o.name))) {
+            const s = aliasAdds.get(cust.id) ?? new Set();
+            if (![...s].some((x) => fold(x) === fold(o.name))) s.add(o.name);
+            aliasAdds.set(cust.id, s);
+          }
+
+          // Đơn: upsert theo importKey, thay toàn bộ dòng món và lần nhắc nợ.
+          const d = a.debtByOrder.get(o.key);
+          const viaDebt = !!d?.paid;
+          const paid = o.paid || viaDebt;
+          const note = o.notes.join(' · ') || null;
+          const data = {
+            date: toDate(o.date),
+            slotMinutes: o.slotMinutes,
+            customerId: cust.id,
+            locationCode: o.locationCode,
+            room: o.room,
+            note,
+            adjustment: o.adjustment,
+            adjustmentReason: o.adjustment ? (note ?? 'Điều chỉnh từ sổ cũ') : null,
+            total: o.items.reduce((s, i) => s + i.amount, 0) + o.adjustment,
+            profit: o.items.reduce((s, i) => s + i.profit, 0) + o.adjustment,
+            deliveryStatus: o.cancelled ? 'cancelled' : o.delivered ? 'delivered' : 'pending',
+            deliveredAt: o.delivered && !o.cancelled ? toDate(o.date) : null,
+            paid,
+            paidAt: paid ? toDate(viaDebt ? (d!.paidAt ?? o.date) : o.date) : null,
+            paidVia: paid ? (viaDebt ? 'debt' : 'delivery') : null,
+            reminderCount: d?.reminderCount ?? 0,
+            lastRemindedAt: d?.remindedAt ? toDate(d.remindedAt) : null,
+            debtNote: d?.note ?? null,
+            pickup: cust.pickup,
+          };
+          const order = await tx.order.upsert({
+            where: { importKey: o.key },
+            create: { ...data, importKey: o.key, createdById: user.id },
+            update: { ...data, version: { increment: 1 } },
+          });
+          await tx.orderItem.deleteMany({ where: { orderId: order.id } });
+          if (o.items.length) {
+            await tx.orderItem.createMany({
+              data: o.items.map((i) => ({
+                orderId: order.id,
+                productId: productOf.get(fold(i.productName))!,
+                qty: new Prisma.Decimal(i.qty),
+                unitPrice: i.unitPrice,
+                unitProfit: i.unitProfit,
+                amount: i.amount,
+                profit: i.profit,
+              })),
+            });
+          }
+          await tx.debtReminder.deleteMany({ where: { orderId: order.id } });
+          const n = data.reminderCount;
+          if (n) {
+            // Chỉ biết ngày của lần nhắc cuối; các lần trước để trống.
+            await tx.debtReminder.createMany({
+              data: Array.from({ length: n }, (_, i) => ({ orderId: order.id, at: i === n - 1 ? data.lastRemindedAt : null, channel: 'sheet' })),
+            });
+            c.reminders += n;
+          }
+          c.orders++;
+        }
+        for (const [id, names] of aliasAdds) {
+          const cust = customers.find((x) => x.id === id)!;
+          await tx.customer.update({ where: { id }, data: { aliases: [...cust.aliases, ...names] } });
+        }
+
+        await this.audit.log(
+          user.id,
+          'import',
+          'sheet',
+          'commit',
+          null,
+          { files: Object.fromEntries(Object.entries(files ?? {}).map(([k, f]) => [k, f[0]?.originalname])), counts: c, decisions: dec, warnings: a.warnings.length },
+          tx,
+        );
+        return c;
+      },
+      { timeout: 120_000, maxWait: 10_000 },
+    );
+
+    this.events.emit('orders');
+    this.events.emit('catalog');
+    this.events.emit('debts');
+    if (counts.locations) this.events.emit('config');
+
+    return { ...counts, warnings: a.warnings, reconciliation: await this.reconcile(a, dec.expectedTotalOwing) };
+  }
+
+  /** So doanh thu/lãi từng ngày giữa sheet và DB (DB tính cả đơn nhập tay cùng ngày). */
+  private async reconcile(a: Analysis, expectedTotalOwing?: number) {
+    const sheet = sheetDayTotals(a.orders);
+    const dates = [...sheet.keys()].sort();
+    const db = await this.prisma.order.groupBy({
+      by: ['date'],
+      where: { date: { in: dates.map(toDate) }, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
+      _sum: { total: true, profit: true },
+    });
+    const dbOf = new Map(db.map((r) => [isoDate(r.date)!, r._sum]));
+    const days = dates.map((date) => {
+      const s = sheet.get(date)!;
+      const dbRevenue = dbOf.get(date)?.total ?? 0;
+      const dbProfit = dbOf.get(date)?.profit ?? 0;
+      return {
+        date,
+        sheetRevenue: s.revenue,
+        dbRevenue,
+        sheetProfit: s.profit,
+        dbProfit,
+        diff: dbRevenue - s.revenue,
+        profitDiff: dbProfit - s.profit,
+      };
+    });
+    const owing = expectedTotalOwing == null ? undefined : { expected: expectedTotalOwing, actual: (await this.orders.debtSummary()).totalOwing };
+    return {
+      days,
+      ok: days.every((d) => d.diff === 0 && d.profitDiff === 0) && (!owing || owing.expected === owing.actual),
+      ...(owing ? { owing } : {}),
+    };
+  }
+}
+
+function newLocations(a: Analysis, known: Set<string>) {
+  return [...new Set(a.orders.map((o) => o.locationCode).filter((x): x is string => !!x && !known.has(x)))].sort();
+}
+
+function parseDecisions(raw?: string): Decisions {
+  if (!raw) return {};
+  let d: Decisions;
+  try {
+    d = JSON.parse(raw);
+  } catch {
+    throw new BadRequestException('decisions không phải JSON hợp lệ');
+  }
+  if (!d || typeof d !== 'object') throw new BadRequestException('decisions phải là object');
+  if (d.productMap != null && !Array.isArray(d.productMap)) throw new BadRequestException('productMap phải là mảng');
+  if (d.customerMerges != null && !Array.isArray(d.customerMerges)) throw new BadRequestException('customerMerges phải là mảng');
+  for (const g of d.customerMerges ?? []) {
+    if (typeof g?.keep !== 'string' || !g.keep.trim() || !Array.isArray(g.merge) || g.merge.some((x) => typeof x !== 'string')) {
+      throw new BadRequestException('customerMerges: mỗi nhóm cần keep (chuỗi) và merge (mảng chuỗi)');
+    }
+  }
+  if (d.expectedTotalOwing != null && !Number.isFinite(Number(d.expectedTotalOwing))) throw new BadRequestException('expectedTotalOwing phải là số');
+  if (d.expectedTotalOwing != null) d.expectedTotalOwing = Math.round(Number(d.expectedTotalOwing));
+  return d;
+}
+
+/** Áp chỉnh sửa của admin (baseName, tier, effectiveFrom) lên ánh xạ tự động; giá/lãi luôn lấy từ file. */
+function applyProductMap(auto: ProductMapRow[], edits: NonNullable<Decisions['productMap']>): ProductMapRow[] {
+  const byName = new Map(edits.map((e) => [fold(String(e?.sourceName ?? '')), e]));
+  return auto.map((m) => {
+    const e = byName.get(fold(m.sourceName));
+    if (!e) return m;
+    const baseName = cleanName(String(e.baseName ?? ''));
+    if (!baseName) throw new BadRequestException(`"${m.sourceName}": tên món gốc trống`);
+    if (e.tier !== 'retail' && e.tier !== 'wholesale') throw new BadRequestException(`"${m.sourceName}": bậc giá phải là retail hoặc wholesale`);
+    const t = toDate(String(e.effectiveFrom));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e.effectiveFrom)) || isNaN(t.getTime()) || isoDate(t) !== e.effectiveFrom) {
+      throw new BadRequestException(`"${m.sourceName}": ngày áp dụng không hợp lệ`);
+    }
+    return { ...m, baseName, tier: e.tier, effectiveFrom: e.effectiveFrom };
+  });
+}
+
+@Module({ imports: [OrdersModule], controllers: [ImportController] })
 export class ImportModule {}

@@ -256,19 +256,21 @@ export class OrdersService {
         sameDate ? before.items.map((i) => [i.productId, { unitPrice: i.unitPrice, unitProfit: i.unitProfit }]) : [],
       );
       const items = await this.buildItems(tx, dto.items, dto.date, customer.priceTier as PriceTier, keep);
-      const addr = await cleanAddress(this.prisma, dto.locationCode ?? null, dto.room ?? null);
-      const adjustment = dto.adjustment ?? 0;
+      // Trường không gửi lên thì giữ giá trị cũ; gửi null là xoá.
+      const keepOr = <T>(v: T | undefined, old: T) => (v === undefined ? old : v);
+      const addr = await cleanAddress(this.prisma, keepOr(dto.locationCode, before.locationCode), keepOr(dto.room, before.room));
+      const adjustment = keepOr(dto.adjustment, before.adjustment);
       await tx.orderItem.deleteMany({ where: { orderId: id } });
       const res = await tx.order.updateMany({
         where: { id, version: before.version },
         data: {
           date: toDate(dto.date),
-          slotMinutes: dto.slotMinutes ?? null,
+          slotMinutes: keepOr(dto.slotMinutes, before.slotMinutes),
           customerId,
           ...addr,
-          note: dto.note || null,
+          note: keepOr(dto.note, before.note) || null,
           adjustment,
-          adjustmentReason: dto.adjustmentReason || null,
+          adjustmentReason: keepOr(dto.adjustmentReason, before.adjustmentReason) || null,
           pickup: dto.pickup ?? before.pickup,
           total: items.reduce((s, i) => s + i.amount, 0) + adjustment,
           profit: items.reduce((s, i) => s + i.profit, 0) + adjustment,

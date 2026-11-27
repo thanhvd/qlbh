@@ -1,0 +1,32 @@
+# Build từ thư mục gốc repo: docker build -f infra/Dockerfile.api .
+FROM node:22-alpine AS build
+RUN apk add --no-cache openssl && corepack enable
+WORKDIR /repo
+# Tải gói theo lockfile trước để cache layer khi chỉ sửa code.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+COPY . .
+RUN pnpm install --frozen-lockfile --offline --filter "@qlbh/api..." \
+ && pnpm --filter @qlbh/shared build \
+ && pnpm --filter @qlbh/api exec prisma generate \
+ && pnpm --filter @qlbh/api build \
+ && pnpm --filter @qlbh/api exec tsc prisma/seed.ts --outDir prisma/seed-dist \
+      --module commonjs --target es2022 --esModuleInterop --skipLibCheck \
+ && pnpm --filter @qlbh/api deploy --prod /out
+
+FROM node:22-alpine
+RUN apk add --no-cache openssl
+WORKDIR /app
+COPY --from=build /out ./
+# Prisma CLI (devDependency) cần cho `migrate deploy` lúc chạy; cùng phiên bản với package.json.
+RUN npm install -g "prisma@$(node -p "require('./package.json').devDependencies.prisma")" \
+ && npm cache clean --force \
+ && prisma generate \
+ && mv prisma/seed-dist/seed.js prisma/seed.js && rm -rf prisma/seed-dist src
+ENV NODE_ENV=production PORT=3000
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/api/auth/me').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"
+# Chạy migration rồi mới khởi động API.
+CMD ["sh", "-c", "prisma migrate deploy && exec node dist/main.js"]

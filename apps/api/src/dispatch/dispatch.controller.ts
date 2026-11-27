@@ -142,7 +142,8 @@ export class DispatchService {
       const plan = await tx.dispatchPlan.upsert({
         where: { date: d },
         create: { date: d, ...data, createdById: user.id },
-        update: { ...data, version: { increment: 1 } },
+        // Xếp lại toàn bộ → về nháp, phải Chốt & gửi lại; kéo-thả (có pins) giữ trạng thái để người ship thấy ngay.
+        update: { ...data, version: { increment: 1 }, ...(opts.pins ? {} : { status: 'draft' }) },
       });
       await tx.dispatchStop.deleteMany({ where: { planId: plan.id } });
       await tx.dispatchStop.createMany({

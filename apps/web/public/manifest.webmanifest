@@ -1,0 +1,9 @@
+{
+  "name": "Đơn Phượng Tiểu Nhị",
+  "short_name": "Đơn PTN",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#37474f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

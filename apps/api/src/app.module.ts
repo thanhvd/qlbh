@@ -1,5 +1,6 @@
 import { Injectable, Module } from '@nestjs/common';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { Cron, ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.controller';
 import { CatalogModule } from './catalog/catalog.controller';
@@ -47,6 +48,7 @@ class Tasks {
     Tasks,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: HideProfitInterceptor },
+    { provide: APP_FILTER, useClass: PrismaExceptionFilter },
   ],
 })
 export class AppModule {}
