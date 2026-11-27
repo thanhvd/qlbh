@@ -1,0 +1,97 @@
+import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import type { PriceTier } from '@qlbh/shared';
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, MinLength } from 'class-validator';
+import { AuthUser, CurrentUser, Roles } from '../common/auth';
+import { CatalogService } from './catalog.service';
+
+class PriceDto {
+  @IsOptional() @IsIn(['retail', 'wholesale']) tier?: PriceTier;
+  @IsOptional() @IsISO8601() effectiveFrom?: string;
+  @IsInt() price: number;
+  @IsOptional() @IsInt() profit?: number;
+  @IsOptional() @IsInt() cost?: number;
+}
+
+export class CreateProductDto extends PriceDto {
+  @IsString() @MinLength(1) name: string;
+  @IsOptional() @IsString() group?: string;
+  @IsOptional() @IsString() unit?: string;
+  @IsOptional() @IsBoolean() allowDecimal?: boolean;
+  @IsOptional() @IsString() note?: string;
+}
+
+export class UpdateProductDto {
+  @IsOptional() @IsString() @MinLength(1) name?: string;
+  @IsOptional() @IsString() group?: string;
+  @IsOptional() @IsString() unit?: string;
+  @IsOptional() @IsBoolean() allowDecimal?: boolean;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsString() note?: string;
+  @IsOptional() @IsInt() sortOrder?: number;
+}
+
+export class AddPriceDto extends PriceDto {
+  /** Cập nhật lại các dòng đơn từ ngày áp dụng theo giá mới. */
+  @IsOptional() @IsBoolean() repriceOrders?: boolean;
+}
+
+export class MergeDto {
+  @IsInt() keepId: number;
+  @IsInt() mergeId: number;
+}
+
+@ApiTags('catalog')
+@Controller('products')
+export class CatalogController {
+  constructor(private svc: CatalogService) {}
+
+  @Get()
+  list(@Query('date') date?: string, @Query('all') all?: string) {
+    return this.svc.list(date || undefined, all === '1');
+  }
+
+  @Get(':id')
+  detail(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.detail(id);
+  }
+
+  @Roles('admin')
+  @Post()
+  create(@Body() dto: CreateProductDto, @CurrentUser() u: AuthUser) {
+    return this.svc.create(dto, u.id);
+  }
+
+  @Roles('admin')
+  @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateProductDto, @CurrentUser() u: AuthUser) {
+    return this.svc.update(id, dto, u.id);
+  }
+
+  @Roles('admin')
+  @Get(':id/reprice-impact')
+  impact(@Param('id', ParseIntPipe) id: number, @Query('tier') tier: PriceTier = 'retail', @Query('from') from: string) {
+    return this.svc.repriceImpact(id, tier, from);
+  }
+
+  @Roles('admin')
+  @Post(':id/prices')
+  addPrice(@Param('id', ParseIntPipe) id: number, @Body() dto: AddPriceDto, @CurrentUser() u: AuthUser) {
+    return this.svc.addPrice(id, dto, u.id);
+  }
+
+  @Roles('admin')
+  @Delete('prices/:priceId')
+  deletePrice(@Param('priceId', ParseIntPipe) priceId: number, @CurrentUser() u: AuthUser) {
+    return this.svc.deletePrice(priceId, u.id);
+  }
+
+  @Roles('admin')
+  @Post('merge')
+  merge(@Body() dto: MergeDto, @CurrentUser() u: AuthUser) {
+    return this.svc.merge(dto.keepId, dto.mergeId, u.id);
+  }
+}
+
+@Module({ controllers: [CatalogController], providers: [CatalogService], exports: [CatalogService] })
+export class CatalogModule {}

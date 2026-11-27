@@ -1,0 +1,246 @@
+// Tiền: số nguyên đồng (VND). Ngày giao: @db.Date. Ca: phút trong ngày (390 = 6h30).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  name         String
+  phone        String    @unique
+  pinHash      String
+  roles        String[] // admin | entry | shipper
+  active       Boolean   @default(true)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  shipper      Shipper?
+}
+
+model Session {
+  id        String   @id // sha256(token)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model Product {
+  id           Int         @id @default(autoincrement())
+  name         String
+  group        String      @default("")
+  unit         String      @default("phần")
+  allowDecimal Boolean     @default(false)
+  active       Boolean     @default(true)
+  note         String?
+  sortOrder    Int         @default(0)
+  prices       Price[]
+  items        OrderItem[]
+  prepChecks   PrepCheck[]
+}
+
+model Price {
+  id            Int      @id @default(autoincrement())
+  productId     Int
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tier          String   @default("retail") // retail | wholesale
+  effectiveFrom DateTime @db.Date
+  price         Int
+  profit        Int
+  createdById   Int?
+  createdAt     DateTime @default(now())
+
+  @@unique([productId, tier, effectiveFrom])
+}
+
+model Customer {
+  id           Int      @id @default(autoincrement())
+  name         String
+  aliases      String[]
+  phone        String?
+  type         String   @default("resident") // resident | company | shop | other
+  locationCode String?
+  room         String?
+  priceTier    String   @default("retail")
+  defaultSlot  Int?
+  pickup       Boolean  @default(false) // tự đến lấy, không vào xếp ship
+  note         String?
+  archived     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  orders       Order[]
+}
+
+model Location {
+  code      String  @id
+  name      String  @default("")
+  minutes   Int
+  far       Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model DeliverySlot {
+  minutes Int     @id
+  evening Boolean @default(false)
+  active  Boolean @default(true)
+}
+
+model Order {
+  id               Int            @id @default(autoincrement())
+  date             DateTime       @db.Date
+  slotMinutes      Int?
+  customerId       Int
+  customer         Customer       @relation(fields: [customerId], references: [id])
+  locationCode     String?
+  room             String?
+  note             String?
+  adjustment       Int            @default(0)
+  adjustmentReason String?
+  total            Int            @default(0)
+  profit           Int            @default(0)
+  deliveryStatus   String         @default("pending") // pending | delivered | cancelled
+  deliveredAt      DateTime?
+  paid             Boolean        @default(false)
+  paidAt           DateTime?      @db.Date
+  paymentMethod    String? // cash | transfer
+  paidVia          String? // delivery | debt
+  reminderCount    Int            @default(0)
+  lastRemindedAt   DateTime?      @db.Date
+  debtNote         String?
+  pickup           Boolean        @default(false)
+  importKey        String?        @unique
+  version          Int            @default(1)
+  createdById      Int?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+  items            OrderItem[]
+  reminders        DebtReminder[]
+  stops            DispatchStop[]
+
+  @@index([date])
+  @@index([customerId])
+}
+
+model OrderItem {
+  id         Int     @id @default(autoincrement())
+  orderId    Int
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  Int
+  product    Product @relation(fields: [productId], references: [id])
+  qty        Decimal @db.Decimal(10, 3)
+  unitPrice  Int
+  unitProfit Int
+  amount     Int
+  profit     Int
+}
+
+model DebtReminder {
+  id      Int       @id @default(autoincrement())
+  orderId Int
+  order   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  at      DateTime? @default(now())
+  userId  Int?
+  channel String?
+  content String?
+}
+
+model Shipper {
+  id           Int                   @id @default(autoincrement())
+  userId       Int?                  @unique
+  user         User?                 @relation(fields: [userId], references: [id])
+  name         String
+  priority     Int
+  acceptBefore Int?
+  acceptFrom   Int?
+  active       Boolean               @default(true)
+  color        String                @default("#1976d2")
+  availability ShipperAvailability[]
+}
+
+model ShipperAvailability {
+  shipperId    Int
+  shipper      Shipper  @relation(fields: [shipperId], references: [id], onDelete: Cascade)
+  date         DateTime @db.Date
+  off          Boolean  @default(true)
+  acceptBefore Int?
+  acceptFrom   Int?
+
+  @@id([shipperId, date])
+}
+
+model DispatchPlan {
+  id          Int            @id @default(autoincrement())
+  date        DateTime       @unique @db.Date
+  version     Int            @default(1)
+  status      String         @default("draft") // draft | final
+  settings    Json
+  trips       Json
+  summary     Json
+  createdById Int?
+  updatedAt   DateTime       @updatedAt
+  stops       DispatchStop[]
+}
+
+model DispatchStop {
+  id            Int          @id @default(autoincrement())
+  planId        Int
+  plan          DispatchPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  orderId       Int
+  order         Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shipperId     Int?
+  autoShipperId Int?
+  trip          Int
+  shipperTrip   Int
+  seq           Int
+  pinnedSeq     Int?
+  minutes       Int
+  cumulative    Int
+  eta           Int?
+  returnAfter   Boolean
+  overCap       Boolean
+  manual        Boolean
+  label         String
+
+  @@index([planId])
+}
+
+model PrepCheck {
+  date      DateTime @db.Date
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([date, productId])
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
+
+model ClosedDay {
+  date       DateTime @id @db.Date
+  closedById Int?
+  closedAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  userId   Int?
+  entity   String
+  entityId String
+  action   String
+  before   Json?
+  after    Json?
+
+  @@index([entity, entityId])
+}

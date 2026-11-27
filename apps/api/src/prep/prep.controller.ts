@@ -1,0 +1,94 @@
+import { Body, Controller, Get, Module, Param, Post } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { PrepView } from '@qlbh/shared';
+import { IsBoolean, IsInt } from 'class-validator';
+import { Roles } from '../common/auth';
+import { EventsGateway } from '../common/events.gateway';
+import { PrismaService, toDate } from '../common/prisma.service';
+import { ConfigModule, SettingsService } from '../config/config.controller';
+
+export class PrepCheckDto {
+  @IsInt() productId: number;
+  @IsBoolean() checked: boolean;
+}
+
+@ApiTags('prep')
+@Roles('admin', 'entry')
+@Controller('prep')
+export class PrepController {
+  constructor(
+    private prisma: PrismaService,
+    private settings: SettingsService,
+    private events: EventsGateway,
+  ) {}
+
+  /** Tổng theo món, theo từng ca thực tế có đơn, và tóm tắt ngày. */
+  @Get(':date')
+  async get(@Param('date') date: string): Promise<PrepView> {
+    const d = toDate(date);
+    const [orders, checks, st] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { date: d, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
+        include: { items: { include: { product: true } } },
+      }),
+      this.prisma.prepCheck.findMany({ where: { date: d } }),
+      this.settings.dispatchSettings(),
+    ]);
+    const slots = [...new Set(orders.map((o) => o.slotMinutes))].sort((a, b) => (a ?? 9999) - (b ?? 9999));
+    const products = new Map<number, PrepView['products'][number] & { orderIds: Set<number> }>();
+    for (const o of orders) {
+      for (const i of o.items) {
+        let p = products.get(i.productId);
+        if (!p) {
+          p = {
+            productId: i.productId,
+            name: i.product.name,
+            unit: i.product.unit,
+            qty: 0,
+            orders: 0,
+            revenue: 0,
+            bySlot: {},
+            checked: checks.some((c) => c.productId === i.productId),
+            orderIds: new Set(),
+          };
+          products.set(i.productId, p);
+        }
+        const q = Number(i.qty);
+        const key = o.slotMinutes == null ? 'none' : String(o.slotMinutes);
+        p.qty += q;
+        p.revenue += i.amount;
+        p.bySlot[key] = (p.bySlot[key] ?? 0) + q;
+        p.orderIds.add(o.id);
+      }
+    }
+    const byLocation: Record<string, number> = {};
+    for (const o of orders) byLocation[o.locationCode ?? '—'] = (byLocation[o.locationCode ?? '—'] ?? 0) + 1;
+    return {
+      date,
+      slots,
+      mergeWindow: st.mergeWindow,
+      products: [...products.values()]
+        .map(({ orderIds, ...p }) => ({ ...p, orders: orderIds.size }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+      summary: {
+        orders: orders.length,
+        revenue: orders.reduce((s, o) => s + o.total, 0),
+        profit: orders.reduce((s, o) => s + o.profit, 0),
+        byLocation,
+        unslotted: orders.filter((o) => o.slotMinutes == null).length,
+      },
+    };
+  }
+
+  @Post(':date/check')
+  async check(@Param('date') date: string, @Body() dto: PrepCheckDto) {
+    const key = { date: toDate(date), productId: dto.productId };
+    if (dto.checked) await this.prisma.prepCheck.upsert({ where: { date_productId: key }, create: key, update: {} });
+    else await this.prisma.prepCheck.deleteMany({ where: key });
+    this.events.emit('orders', date);
+    return { ok: true };
+  }
+}
+
+@Module({ imports: [ConfigModule], controllers: [PrepController] })
+export class PrepModule {}

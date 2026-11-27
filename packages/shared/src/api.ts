@@ -1,0 +1,234 @@
+// Kiểu dữ liệu response của API, dùng chung cho apps/api và apps/web.
+// Các trường lãi (profit, unitProfit, profitPct) bị API xoá với người không phải admin.
+import type { DebtColor, DebtStatus, DeliveryStatus } from './debt';
+import type { DispatchSettings, DispatchStop, DispatchTrip, ShipperSummary } from './dispatch';
+import type { PriceTier } from './money';
+
+export type Role = 'admin' | 'entry' | 'shipper';
+export const ROLES: Role[] = ['admin', 'entry', 'shipper'];
+
+export interface MeView {
+  id: number;
+  name: string;
+  phone: string;
+  roles: Role[];
+  shipperId: number | null;
+}
+
+export interface ProductView {
+  id: number;
+  name: string;
+  group: string;
+  unit: string;
+  allowDecimal: boolean;
+  active: boolean;
+  note: string | null;
+  sortOrder: number;
+  price: number | null;
+  profit?: number | null;
+  profitPct?: number | null;
+  wholesalePrice: number | null;
+  wholesaleProfit?: number | null;
+}
+
+export interface PriceView {
+  id: number;
+  tier: PriceTier;
+  effectiveFrom: string;
+  price: number;
+  profit?: number;
+  createdAt: string;
+}
+
+export interface ProductDetail extends ProductView {
+  prices: PriceView[];
+}
+
+export type CustomerType = 'resident' | 'company' | 'shop' | 'other';
+
+export interface CustomerView {
+  id: number;
+  name: string;
+  aliases: string[];
+  phone: string | null;
+  type: CustomerType;
+  locationCode: string | null;
+  room: string | null;
+  priceTier: PriceTier;
+  defaultSlot: number | null;
+  pickup: boolean;
+  note: string | null;
+  archived: boolean;
+}
+
+export interface LocationView {
+  code: string;
+  name: string;
+  minutes: number;
+  far: boolean;
+  sortOrder: number;
+}
+
+export interface SlotView {
+  minutes: number;
+  evening: boolean;
+  active: boolean;
+}
+
+export interface ShipperView {
+  id: number;
+  userId: number | null;
+  name: string;
+  priority: number;
+  acceptBefore: number | null;
+  acceptFrom: number | null;
+  active: boolean;
+  color: string;
+  offToday?: boolean;
+}
+
+export interface UserView {
+  id: number;
+  name: string;
+  phone: string;
+  roles: Role[];
+  active: boolean;
+}
+
+export interface OrderItemView {
+  id: number;
+  productId: number;
+  productName: string;
+  unit: string;
+  qty: number;
+  unitPrice: number;
+  unitProfit?: number;
+  amount: number;
+  profit?: number;
+}
+
+export interface OrderView {
+  id: number;
+  date: string;
+  slotMinutes: number | null;
+  customerId: number;
+  customerName: string;
+  customerPhone: string | null;
+  locationCode: string | null;
+  room: string | null;
+  note: string | null;
+  adjustment: number;
+  adjustmentReason: string | null;
+  total: number;
+  profit?: number;
+  deliveryStatus: DeliveryStatus;
+  paid: boolean;
+  paidAt: string | null;
+  paymentMethod: 'cash' | 'transfer' | null;
+  paidVia: 'delivery' | 'debt' | null;
+  reminderCount: number;
+  lastRemindedAt: string | null;
+  debtNote: string | null;
+  pickup: boolean;
+  version: number;
+  items: OrderItemView[];
+  dispatchLabel: string | null;
+  shipperId: number | null;
+  eta: number | null;
+  debtStatus: DebtStatus;
+  debtColor: DebtColor;
+  daysOwed: number;
+  locked: boolean; // ngày đã chốt sổ
+}
+
+export interface DaySummary {
+  date: string;
+  orders: number;
+  revenue: number;
+  profit?: number;
+  notDelivered: number;
+  unpaidAmount: number;
+  closed: boolean;
+}
+
+export interface DispatchStopView extends DispatchStop {
+  autoShipperId: number | null;
+  pinnedSeq: number | null;
+}
+
+export interface DispatchPlanView {
+  date: string;
+  version: number;
+  status: 'draft' | 'final';
+  settings: DispatchSettings;
+  trips: DispatchTrip[];
+  summary: ShipperSummary[];
+  stops: DispatchStopView[];
+  matchRate: number | null; // tỉ lệ đơn giữ nguyên kết quả tự động
+}
+
+export interface PrepView {
+  date: string;
+  slots: (number | null)[];
+  mergeWindow: number;
+  products: {
+    productId: number;
+    name: string;
+    unit: string;
+    qty: number;
+    orders: number;
+    revenue: number;
+    bySlot: Record<string, number>; // key: phút hoặc "none"
+    checked: boolean;
+  }[];
+  summary: {
+    orders: number;
+    revenue: number;
+    profit?: number;
+    byLocation: Record<string, number>;
+    unslotted: number;
+  };
+}
+
+export interface DebtSummary {
+  totalOwing: number;
+  orders: number;
+  customers: number;
+  reminded: number;
+  reminded3: number;
+}
+
+export interface ReportRow {
+  key: string;
+  label: string;
+  orders: number;
+  revenue: number;
+  profit?: number;
+  profitPct?: number | null;
+  qty?: number;
+  share?: number;
+  extra?: Record<string, string | number | null>;
+}
+
+export interface ReportView {
+  from: string;
+  to: string;
+  kpi: Record<'revenue' | 'profit' | 'profitPct' | 'orders' | 'avgOrder' | 'days' | 'unpaid', number>;
+  prevKpi: Record<'revenue' | 'profit' | 'profitPct' | 'orders' | 'avgOrder' | 'days' | 'unpaid', number>;
+  paidByMethod: { cash: number; transfer: number; unknown: number };
+  byDay: ReportRow[];
+  byProduct: ReportRow[];
+  byCustomer: ReportRow[];
+  byLocation: ReportRow[];
+  bySlot: ReportRow[];
+  byShipper: ReportRow[];
+  debtsByCustomer: {
+    customerId: number;
+    name: string;
+    orders: number;
+    owing: number;
+    since: string;
+    maxReminders: number;
+    age: Record<'0-3' | '4-7' | '>7', number>;
+  }[];
+}

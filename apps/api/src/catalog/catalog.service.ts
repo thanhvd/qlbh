@@ -1,0 +1,216 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, Product, Price } from '@prisma/client';
+import { lineTotals, PriceTier, ProductDetail, ProductView, resolvePrice, todayVN, validatePrice } from '@qlbh/shared';
+import { AuditService } from '../common/audit.service';
+import { EventsGateway } from '../common/events.gateway';
+import { isoDate, PrismaService, toDate } from '../common/prisma.service';
+
+export interface PriceInput {
+  tier?: PriceTier;
+  effectiveFrom?: string;
+  price: number;
+  profit?: number;
+  cost?: number;
+}
+
+const priceRow = (p: Price) => ({
+  productId: p.productId,
+  tier: p.tier as PriceTier,
+  effectiveFrom: isoDate(p.effectiveFrom)!,
+  price: p.price,
+  profit: p.profit,
+});
+
+@Injectable()
+export class CatalogService {
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private events: EventsGateway,
+  ) {}
+
+  /** Danh sách món kèm giá hiệu lực tại `date`. */
+  async list(date = todayVN(), includeInactive = false): Promise<ProductView[]> {
+    const products = await this.prisma.product.findMany({
+      where: includeInactive ? {} : { active: true },
+      include: { prices: true },
+      orderBy: [{ sortOrder: 'asc' }, { group: 'asc' }, { name: 'asc' }],
+    });
+    return products.map((p) => this.view(p, p.prices, date));
+  }
+
+  async detail(id: number): Promise<ProductDetail> {
+    const p = await this.prisma.product.findUnique({
+      where: { id },
+      include: { prices: { orderBy: [{ tier: 'asc' }, { effectiveFrom: 'desc' }] } },
+    });
+    if (!p) throw new NotFoundException('Không tìm thấy món');
+    return {
+      ...this.view(p, p.prices, todayVN()),
+      prices: p.prices.map((x) => ({
+        id: x.id,
+        tier: x.tier as PriceTier,
+        effectiveFrom: isoDate(x.effectiveFrom)!,
+        price: x.price,
+        profit: x.profit,
+        createdAt: x.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  private view(p: Product, prices: Price[], date: string): ProductView {
+    const rows = prices.map(priceRow);
+    const r = resolvePrice(rows, p.id, date, 'retail');
+    const w = rows.some((x) => x.tier === 'wholesale') ? resolvePrice(rows, p.id, date, 'wholesale') : null;
+    return {
+      id: p.id,
+      name: p.name,
+      group: p.group,
+      unit: p.unit,
+      allowDecimal: p.allowDecimal,
+      active: p.active,
+      note: p.note,
+      sortOrder: p.sortOrder,
+      price: r?.price ?? null,
+      profit: r?.profit ?? null,
+      profitPct: r && r.price ? Math.round((r.profit / r.price) * 1000) / 10 : null,
+      wholesalePrice: w?.price ?? null,
+      wholesaleProfit: w?.profit ?? null,
+    };
+  }
+
+  /** Nhập lãi hoặc giá vốn, tự tính cái còn lại. */
+  private normalizePrice(input: PriceInput) {
+    const profit = input.profit ?? (input.cost != null ? input.price - input.cost : undefined);
+    if (profit == null) throw new BadRequestException('Cần nhập lãi hoặc giá vốn');
+    const { errors } = validatePrice(input.price, profit);
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+    return { tier: input.tier ?? 'retail', effectiveFrom: input.effectiveFrom ?? todayVN(), price: input.price, profit };
+  }
+
+  async create(
+    data: { name: string; group?: string; unit?: string; allowDecimal?: boolean; note?: string } & PriceInput,
+    userId: number,
+  ) {
+    const price = this.normalizePrice(data);
+    const dup = await this.prisma.product.findFirst({ where: { name: { equals: data.name.trim(), mode: 'insensitive' } } });
+    if (dup) throw new BadRequestException(`Đã có món "${dup.name}"`);
+    const p = await this.prisma.product.create({
+      data: {
+        name: data.name.trim(),
+        group: data.group ?? '',
+        unit: data.unit ?? 'phần',
+        allowDecimal: data.allowDecimal ?? false,
+        note: data.note,
+        prices: { create: { ...price, effectiveFrom: toDate(price.effectiveFrom), createdById: userId } },
+      },
+    });
+    await this.audit.log(userId, 'product', p.id, 'create', null, data);
+    this.events.emit('catalog');
+    return this.detail(p.id);
+  }
+
+  async update(id: number, data: Partial<Pick<Product, 'name' | 'group' | 'unit' | 'allowDecimal' | 'active' | 'note' | 'sortOrder'>>, userId: number) {
+    const before = await this.prisma.product.findUniqueOrThrow({ where: { id } });
+    const after = await this.prisma.product.update({ where: { id }, data });
+    await this.audit.log(userId, 'product', id, 'update', before, after);
+    this.events.emit('catalog');
+    return this.detail(id);
+  }
+
+  /** Số dòng đơn sẽ bị đổi nếu áp giá mới từ `from` (đến mức giá kế tiếp). */
+  async repriceImpact(productId: number, tier: PriceTier, from: string) {
+    const ids = await this.affectedItems(productId, tier, from);
+    return { lines: ids.length };
+  }
+
+  private async affectedItems(productId: number, tier: PriceTier, from: string) {
+    const next = await this.prisma.price.findFirst({
+      where: { productId, tier, effectiveFrom: { gt: toDate(from) } },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    const items = await this.prisma.orderItem.findMany({
+      where: {
+        productId,
+        order: {
+          deletedAt: null,
+          date: { gte: toDate(from), ...(next ? { lt: next.effectiveFrom } : {}) },
+          customer: tier === 'wholesale' ? { priceTier: 'wholesale' } : { priceTier: { not: 'wholesale' } },
+        },
+      },
+      select: { id: true },
+    });
+    return items.map((i) => i.id);
+  }
+
+  async addPrice(productId: number, input: PriceInput & { repriceOrders?: boolean }, userId: number) {
+    const price = this.normalizePrice(input);
+    const exists = await this.prisma.price.findUnique({
+      where: { productId_tier_effectiveFrom: { productId, tier: price.tier, effectiveFrom: toDate(price.effectiveFrom) } },
+    });
+    if (exists) throw new BadRequestException('Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng');
+    await this.prisma.$transaction(async (tx) => {
+      const created = await tx.price.create({
+        data: { productId, ...price, effectiveFrom: toDate(price.effectiveFrom), createdById: userId },
+      });
+      await this.audit.log(userId, 'price', created.id, 'create', null, created, tx);
+      if (input.repriceOrders) {
+        const ids = await this.affectedItems(productId, price.tier, price.effectiveFrom);
+        await this.repriceItems(tx, ids, price.price, price.profit, userId);
+      }
+    });
+    this.events.emit('catalog');
+    if (input.repriceOrders) this.events.emit('orders');
+    return this.detail(productId);
+  }
+
+  private async repriceItems(tx: Prisma.TransactionClient, itemIds: number[], unitPrice: number, unitProfit: number, userId: number) {
+    const items = await tx.orderItem.findMany({ where: { id: { in: itemIds } } });
+    const orderIds = new Set<number>();
+    for (const it of items) {
+      const t = lineTotals({ qty: Number(it.qty), unitPrice, unitProfit });
+      await tx.orderItem.update({ where: { id: it.id }, data: { unitPrice, unitProfit, amount: t.amount, profit: t.profit } });
+      orderIds.add(it.orderId);
+    }
+    for (const id of orderIds) await recomputeOrderTotals(tx, id);
+    if (items.length) await this.audit.log(userId, 'orderItem', itemIds.join(','), 'reprice', null, { unitPrice, unitProfit }, tx);
+  }
+
+  async deletePrice(priceId: number, userId: number) {
+    const p = await this.prisma.price.findUniqueOrThrow({ where: { id: priceId } });
+    await this.prisma.price.delete({ where: { id: priceId } });
+    await this.audit.log(userId, 'price', priceId, 'delete', p, null);
+    this.events.emit('catalog');
+    return this.detail(p.productId);
+  }
+
+  /** Ghép món: mọi dòng đơn và giá chuyển sang món giữ lại; món bị ghép bị xoá. */
+  async merge(keepId: number, mergeId: number, userId: number) {
+    if (keepId === mergeId) throw new BadRequestException('Chọn hai món khác nhau');
+    await this.prisma.$transaction(async (tx) => {
+      const merged = await tx.product.findUniqueOrThrow({ where: { id: mergeId }, include: { prices: true } });
+      await tx.orderItem.updateMany({ where: { productId: mergeId }, data: { productId: keepId } });
+      for (const pr of merged.prices) {
+        const clash = await tx.price.findUnique({
+          where: { productId_tier_effectiveFrom: { productId: keepId, tier: pr.tier, effectiveFrom: pr.effectiveFrom } },
+        });
+        if (clash) await tx.price.delete({ where: { id: pr.id } });
+        else await tx.price.update({ where: { id: pr.id }, data: { productId: keepId } });
+      }
+      await tx.prepCheck.deleteMany({ where: { productId: mergeId } });
+      await tx.product.delete({ where: { id: mergeId } });
+      await this.audit.log(userId, 'product', mergeId, 'merge', merged, { keepId }, tx);
+    });
+    this.events.emit('catalog');
+    this.events.emit('orders');
+    return this.detail(keepId);
+  }
+}
+
+/** Tính lại total/profit của đơn từ các dòng. */
+export async function recomputeOrderTotals(tx: Prisma.TransactionClient, orderId: number) {
+  const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
+  const total = o.items.reduce((s, i) => s + i.amount, 0) + o.adjustment;
+  const profit = o.items.reduce((s, i) => s + i.profit, 0) + o.adjustment;
+  await tx.order.update({ where: { id: orderId }, data: { total, profit } });
+}
