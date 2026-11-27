@@ -2,14 +2,15 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor, StreamableF
 import { map } from 'rxjs';
 import { isAdmin } from './auth';
 
-const HIDDEN = new Set(['profit', 'unitProfit', 'profitPct', 'cost']);
+// Mọi khoá có chữ profit/cost (profit, unitProfit, wholesaleProfit, profitPct, cost…).
+const HIDDEN = /profit|cost/i;
 
 function strip(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(strip);
   if (v && typeof v === 'object' && typeof (v as { toJSON?: unknown }).toJSON !== 'function' && !Buffer.isBuffer(v)) {
     return Object.fromEntries(
       Object.entries(v as Record<string, unknown>)
-        .filter(([k]) => !HIDDEN.has(k))
+        .filter(([k]) => !HIDDEN.test(k))
         .map(([k, x]) => [k, strip(x)]),
     );
   }

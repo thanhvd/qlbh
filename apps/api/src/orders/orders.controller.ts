@@ -8,14 +8,15 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
-  IsISO8601,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
+import { DATE_RE } from '../common/prisma.service';
 import { ConfigModule } from '../config/config.controller';
 import { OrderInput, OrdersService } from './orders.service';
 
@@ -32,7 +33,7 @@ class NewCustomerDto {
 }
 
 export class OrderDto implements OrderInput {
-  @IsISO8601() date: string;
+  @Matches(DATE_RE, { message: 'Ngày cần dạng YYYY-MM-DD' }) date: string;
   @IsOptional() @IsInt() slotMinutes?: number | null;
   @IsOptional() @IsInt() customerId?: number;
   @IsOptional() @ValidateNested() @Type(() => NewCustomerDto) newCustomer?: NewCustomerDto;
@@ -54,7 +55,7 @@ export class StatusDto {
 }
 
 export class DuplicateDto {
-  @IsISO8601() date: string;
+  @Matches(DATE_RE, { message: 'Ngày cần dạng YYYY-MM-DD' }) date: string;
 }
 
 export class OrderIdsDto {

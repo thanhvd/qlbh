@@ -1,13 +1,14 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { PriceTier } from '@qlbh/shared';
-import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
+import { DATE_RE } from '../common/prisma.service';
 import { CatalogService } from './catalog.service';
 
 class PriceDto {
   @IsOptional() @IsIn(['retail', 'wholesale']) tier?: PriceTier;
-  @IsOptional() @IsISO8601() effectiveFrom?: string;
+  @IsOptional() @Matches(DATE_RE, { message: 'Ngày cần dạng YYYY-MM-DD' }) effectiveFrom?: string;
   @IsInt() price: number;
   @IsOptional() @IsInt() profit?: number;
   @IsOptional() @IsInt() cost?: number;

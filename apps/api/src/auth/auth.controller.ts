@@ -34,17 +34,20 @@ export class AuthController {
     const user = await this.prisma.user.findUnique({ where: { phone } });
     if (!user || !user.active) throw new UnauthorizedException('Sai số điện thoại hoặc PIN');
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new UnauthorizedException(`Đăng nhập sai quá ${MAX_FAILS} lần, thử lại sau ${LOCK_MINUTES} phút`);
+      const left = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
+      throw new UnauthorizedException(`Đăng nhập sai nhiều lần, thử lại sau ${left} phút`);
     }
     if (!(await compare(dto.pin, user.pinHash))) {
-      const fails = user.failedLogins + 1;
-      await this.prisma.user.update({
+      // Tăng nguyên tử (chống đoán song song); chỉ reset khi đăng nhập đúng.
+      // Mỗi 5 lần sai khoá lâu dần: 15′, 30′, 45′… → đoán PIN 4 số mất hàng tháng.
+      const { failedLogins } = await this.prisma.user.update({
         where: { id: user.id },
-        data: {
-          failedLogins: fails >= MAX_FAILS ? 0 : fails,
-          lockedUntil: fails >= MAX_FAILS ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
-        },
+        data: { failedLogins: { increment: 1 } },
       });
+      if (failedLogins % MAX_FAILS === 0) {
+        const minutes = LOCK_MINUTES * (failedLogins / MAX_FAILS);
+        await this.prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(Date.now() + minutes * 60_000) } });
+      }
       throw new UnauthorizedException('Sai số điện thoại hoặc PIN');
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
@@ -78,10 +81,13 @@ export class AuthController {
 
   @Post('pin')
   @HttpCode(200)
-  async changePin(@CurrentUser() user: AuthUser, @Body() dto: ChangePinDto) {
+  async changePin(@CurrentUser() user: AuthUser, @Body() dto: ChangePinDto, @Req() req: Request) {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     if (!(await compare(dto.oldPin, u.pinHash))) throw new UnauthorizedException('PIN cũ không đúng');
     await this.prisma.user.update({ where: { id: user.id }, data: { pinHash: await hashPin(dto.newPin) } });
+    // Đăng xuất các máy khác, giữ phiên hiện tại.
+    const current = hashToken(req.cookies?.[SESSION_COOKIE] ?? '');
+    await this.prisma.session.deleteMany({ where: { userId: user.id, id: { not: current } } });
     return { ok: true };
   }
 }

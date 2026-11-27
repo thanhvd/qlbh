@@ -252,7 +252,7 @@ async function sendXlsx(wb: ExcelJS.Workbook, res: Response, name: string) {
 export class ReportsController {
   constructor(private svc: ReportsService) {}
 
-  @Roles('admin', 'entry')
+  @Roles('admin')
   @Get()
   report(@Query('from') from?: string, @Query('to') to?: string) {
     const r = defaultRange(from, to);

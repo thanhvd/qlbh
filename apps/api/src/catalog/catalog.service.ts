@@ -129,13 +129,18 @@ export class CatalogService {
       where: { productId, tier, effectiveFrom: { gt: toDate(from) } },
       orderBy: { effectiveFrom: 'asc' },
     });
+    // Khách sỉ cũng trả giá lẻ khi món chưa có giá sỉ.
+    // ponytail: chỉ xét "món có/không có giá sỉ nào", chưa xét giá sỉ bắt đầu giữa kỳ; tách theo ngày nếu thực tế cần.
+    const hasWholesale = tier === 'retail' && (await this.prisma.price.count({ where: { productId, tier: 'wholesale' } })) > 0;
+    const customer =
+      tier === 'wholesale' ? { priceTier: 'wholesale' } : hasWholesale ? { priceTier: { not: 'wholesale' } } : undefined;
     const items = await this.prisma.orderItem.findMany({
       where: {
         productId,
         order: {
           deletedAt: null,
           date: { gte: toDate(from), ...(next ? { lt: next.effectiveFrom } : {}) },
-          customer: tier === 'wholesale' ? { priceTier: 'wholesale' } : { priceTier: { not: 'wholesale' } },
+          ...(customer ? { customer } : {}),
         },
       },
       select: { id: true },
@@ -212,5 +217,6 @@ export async function recomputeOrderTotals(tx: Prisma.TransactionClient, orderId
   const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
   const total = o.items.reduce((s, i) => s + i.amount, 0) + o.adjustment;
   const profit = o.items.reduce((s, i) => s + i.profit, 0) + o.adjustment;
-  await tx.order.update({ where: { id: orderId }, data: { total, profit } });
+  // Tăng version để bản sửa đơn đang mở (đọc giá cũ) bị báo xung đột thay vì ghi đè giá mới.
+  await tx.order.update({ where: { id: orderId }, data: { total, profit, version: { increment: 1 } } });
 }

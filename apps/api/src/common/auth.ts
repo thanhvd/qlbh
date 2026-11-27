@@ -36,8 +36,14 @@ export async function userFromCookie(prisma: PrismaService, cookieHeader: string
     .map((c) => c.trim().split('='))
     .find(([k]) => k === SESSION_COOKIE)?.[1];
   if (!token) return null;
+  let raw: string;
+  try {
+    raw = decodeURIComponent(token);
+  } catch {
+    return null; // cookie hỏng → coi như chưa đăng nhập
+  }
   const s = await prisma.session.findUnique({
-    where: { id: hashToken(decodeURIComponent(token)) },
+    where: { id: hashToken(raw) },
     include: { user: { include: { shipper: true } } },
   });
   if (!s || s.expiresAt < new Date() || !s.user.active) return null;

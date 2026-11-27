@@ -244,7 +244,8 @@ export class OrdersService {
     if (!before || before.deletedAt) throw new NotFoundException('Không tìm thấy đơn');
     await this.assertCanEdit(user, isoDate(before.date)!);
     await this.assertCanEdit(user, dto.date);
-    if (dto.version != null && dto.version !== before.version) {
+    if (dto.version == null) throw new BadRequestException('Thiếu version của đơn (tải lại rồi sửa)');
+    if (dto.version !== before.version) {
       throw new ConflictException('Đơn vừa được người khác sửa. Tải lại để xem bản mới nhất.');
     }
     this.checkAdjustment(dto);
@@ -288,23 +289,24 @@ export class OrdersService {
 
   /** Giao/huỷ/thu tiền: một nơi duy nhất ghi trạng thái thanh toán của đơn. */
   async setStatus(id: number, dto: StatusInput, user: AuthUser) {
-    const before = await this.prisma.order.findUnique({ where: { id }, include: { stops: true } });
+    const before = await this.prisma.order.findUnique({ where: { id }, include: { stops: { include: { plan: true } } } });
     if (!before || before.deletedAt) throw new NotFoundException('Không tìm thấy đơn');
-    const roles = user.roles;
-    if (!isAdmin(user) && !roles.includes('entry')) {
-      // Người ship chỉ sửa đơn trong tuyến của mình và chỉ giao/thu.
-      if (!before.stops.some((s) => s.shipperId === user.shipperId)) throw new ForbiddenException('Không phải đơn của bạn');
-      if (dto.deliveryStatus === 'cancelled') throw new ForbiddenException('Người ship không huỷ đơn');
+    if (!isAdmin(user) && !user.roles.includes('entry')) {
+      // Người ship: chỉ đơn trong tuyến đã chốt của mình, chỉ giao/thu, không đụng đơn đã huỷ.
+      const mine = user.shipperId != null && before.stops.some((s) => s.shipperId === user.shipperId && s.plan.status === 'final');
+      if (!mine) throw new ForbiddenException('Không phải đơn của bạn');
+      if (dto.deliveryStatus === 'cancelled' || before.deliveryStatus === 'cancelled') throw new ForbiddenException('Đơn đã huỷ, người ship không sửa được');
     }
     if (dto.deliveryStatus === 'cancelled' || (before.deliveryStatus === 'cancelled' && dto.deliveryStatus)) {
       await this.assertCanEdit(user, isoDate(before.date)!);
     }
     const data: Prisma.OrderUpdateInput = { version: { increment: 1 } };
-    if (dto.deliveryStatus) {
+    // Bấm lại trạng thái đã có thì giữ nguyên thời điểm/hình thức cũ (không ghi đè lịch sử thu tiền).
+    if (dto.deliveryStatus && dto.deliveryStatus !== before.deliveryStatus) {
       data.deliveryStatus = dto.deliveryStatus;
       data.deliveredAt = dto.deliveryStatus === 'delivered' ? new Date() : null;
     }
-    if (dto.paid !== undefined) {
+    if (dto.paid !== undefined && dto.paid !== before.paid) {
       data.paid = dto.paid;
       if (dto.paid) {
         const today = todayVN();
@@ -387,7 +389,7 @@ export class OrdersService {
     const today = toDate(todayVN());
     await this.prisma.$transaction(async (tx) => {
       for (const id of orderIds) {
-        const o = await tx.order.findUniqueOrThrow({ where: { id } });
+        const o = await tx.order.findUniqueOrThrow({ where: { id, deletedAt: null } });
         if (delta > 0) {
           await tx.order.update({
             where: { id },
@@ -405,7 +407,7 @@ export class OrdersService {
             where: { id },
             data: {
               reminderCount: o.reminderCount - 1,
-              lastRemindedAt: o.reminderCount - 1 > 0 ? (prev?.at ? toDate(isoDate(prev.at)!) : o.lastRemindedAt) : null,
+              lastRemindedAt: o.reminderCount - 1 > 0 ? (prev?.at ? toDate(todayVN(prev.at)) : o.lastRemindedAt) : null,
               version: { increment: 1 },
             },
           });
@@ -426,11 +428,13 @@ export class OrdersService {
   /** Tin đòi tiền, ví dụ "Chị X ơi, đơn ngày 18/11 và 20/11 tổng 185.000đ ạ"; tự +1 lần nhắc. */
   async debtMessage(orderIds: number[], user: AuthUser) {
     const orders = await this.prisma.order.findMany({
-      where: { id: { in: orderIds } },
+      where: { id: { in: orderIds }, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
       include: { customer: true },
       orderBy: { date: 'asc' },
     });
     if (!orders.length) throw new BadRequestException('Chưa chọn đơn');
+    if (new Set(orders.map((o) => o.customerId)).size > 1) throw new BadRequestException('Chỉ chọn đơn của một khách cho mỗi tin nhắn');
+    orderIds = orders.map((o) => o.id);
     const dates = [...new Set(orders.map((o) => formatDate(isoDate(o.date)!).slice(0, 5)))];
     const dateText = dates.length > 1 ? `${dates.slice(0, -1).join(', ')} và ${dates[dates.length - 1]}` : dates[0];
     const total = orders.reduce((s, o) => s + o.total, 0);

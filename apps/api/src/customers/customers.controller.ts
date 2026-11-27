@@ -101,7 +101,7 @@ export class CustomersController {
     const before = await this.prisma.customer.findUniqueOrThrow({ where: { id } });
     const addr =
       dto.locationCode !== undefined || dto.room !== undefined
-        ? await cleanAddress(this.prisma, dto.locationCode ?? before.locationCode, dto.room ?? before.room)
+        ? await cleanAddress(this.prisma, dto.locationCode !== undefined ? dto.locationCode : before.locationCode, dto.room !== undefined ? dto.room : before.room)
         : {};
     const c = await this.prisma.customer.update({ where: { id }, data: { ...dto, ...addr } });
     await this.audit.log(u.id, 'customer', id, 'update', before, c);
