@@ -111,9 +111,11 @@ export function detectMultiplier(values: (number | null)[]): number {
   return xs[Math.floor(xs.length / 2)] < 1000 ? 1000 : 1;
 }
 
-const headerKey = (s: string) => fold(s).replace(/[^a-z0-9]/g, '');
+// Bỏ phần đơn vị trong ngoặc: "Giá bán (đ)" → "giaban".
+const headerKey = (s: string) => fold(s.replace(/\([^)]*\)/g, '')).replace(/[^a-z0-9]/g, '');
 
-/** Tìm dòng tiêu đề (trong 10 dòng đầu) rồi vị trí từng cột; không thấy tên thì dùng vị trí mặc định. */
+/** Tìm dòng tiêu đề (trong 10 dòng đầu) rồi vị trí từng cột theo tên. Chỉ khi KHÔNG có dòng tiêu đề mới dùng vị trí mặc định
+ *  (có tiêu đề mà thiếu cột thì để trống, tránh đọc nhầm cột khác). */
 function locateColumns<K extends string>(rows: string[][], names: Record<K, string[]>, positions: Partial<Record<K, number>> = {}) {
   const keys = Object.keys(names) as K[];
   const wanted = new Map<string, K>();
@@ -123,7 +125,7 @@ function locateColumns<K extends string>(rows: string[][], names: Record<K, stri
     if (rows[i].filter((c) => wanted.has(headerKey(c))).length >= 2) headerRow = i;
   }
   const col = {} as Record<K, number>;
-  for (const k of keys) col[k] = positions[k] ?? -1;
+  for (const k of keys) col[k] = headerRow >= 0 ? -1 : (positions[k] ?? -1);
   if (headerRow >= 0) {
     const found = new Set<K>();
     rows[headerRow].forEach((c, i) => {
@@ -138,7 +140,8 @@ function locateColumns<K extends string>(rows: string[][], names: Record<K, stri
 }
 
 const cellOf = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '');
-const isEmptyRow = (r: string[]) => r.every((c) => !c.trim());
+// Dòng chỉ còn ô tick FALSE (checkbox trống) cũng là dòng trống.
+const isEmptyRow = (r: string[]) => r.every((c) => !c.trim() || /^false$/i.test(c.trim()));
 export const cleanName = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 const round = (n: number) => Math.round(n);
 
@@ -182,6 +185,8 @@ export interface PriceRow {
   profit: number | null;
   unit: string;
   group: string;
+  effectiveFrom: string | null;
+  inactive: boolean;
 }
 
 export interface ProductMapRow {
@@ -194,6 +199,7 @@ export interface ProductMapRow {
   source: 'prices' | 'orders';
   unit: string;
   group: string;
+  inactive?: boolean;
 }
 
 // ---------- Khách / đơn ----------
@@ -239,6 +245,9 @@ export interface ImportOrder {
   room: string | null;
   items: ImportLine[];
   adjustment: number;
+  /** Tổng thô cột Thành tiền / Lãi của sheet (đã gồm điều chỉnh) — dùng để đối chiếu. */
+  sheetRevenue: number;
+  sheetProfit: number;
   notes: string[];
   delivered: boolean;
   paid: boolean;
@@ -284,14 +293,14 @@ const ORDER_COLS = {
   unitProfit: ['Lãi/ĐVT', 'Lãi ĐVT'],
   profit: ['Lãi'],
   adjustment: ['± Điều chỉnh', 'Điều chỉnh'],
-  note: ['Ghi chú'],
+  note: ['Ghi chú', 'Giờ giao / Ghi chú'],
   shipper: ['Người ship'],
   delivered: ['Đã giao'],
   paid: ['Đã thu tiền', 'Đã thu'],
   cancelled: ['Huỷ', 'Hủy'],
 };
-// Cột A..P của SỔ ĐƠN khi không đọc được tiêu đề (cột Huỷ chỉ nhận theo tên).
-const ORDER_POS = { date: 0, ca: 1, name: 2, toa: 3, phong: 4, product: 5, qty: 6, unitPrice: 7, amount: 8, unitProfit: 9, profit: 10, adjustment: 11, note: 12, shipper: 13, delivered: 14, paid: 15 };
+// Cột A..P của SỔ ĐƠN thật khi không đọc được tiêu đề (H = ĐVT, Q = Thu nợ chỉ đọc; cột Huỷ chỉ nhận theo tên).
+const ORDER_POS = { date: 0, ca: 1, name: 2, toa: 3, phong: 4, product: 5, qty: 6, unitPrice: 8, unitProfit: 9, adjustment: 10, amount: 11, profit: 12, note: 13, delivered: 14, paid: 15 };
 
 const PRICE_COLS = {
   name: ['Món', 'Tên món'],
@@ -300,6 +309,8 @@ const PRICE_COLS = {
   cost: ['Giá vốn'],
   unit: ['ĐVT'],
   group: ['Nhóm'],
+  effectiveFrom: ['Áp dụng từ ngày', 'Áp dụng từ'],
+  inactive: ['Ngừng bán'],
 };
 
 const DEBT_COLS = {
@@ -308,12 +319,13 @@ const DEBT_COLS = {
   toa: ['Tòa', 'Toà'],
   phong: ['Phòng'],
   count: ['Số lần nhắc'],
-  remindedAt: ['Ngày nhắc'],
+  remindedAt: ['Ngày nhắc', 'Ngày nhắc gần nhất'],
   paid: ['Đã thu', 'Đã thu tiền'],
   paidAt: ['Ngày thu'],
   note: ['Ghi chú'],
 };
-const DEBT_POS = { date: 0, name: 1, toa: 2, phong: 3, count: 4, remindedAt: 5, paid: 6, paidAt: 7, note: 8 };
+// Sheet THU NỢ thật: A Khóa, B Ngày, C Khách hàng, D Tòa, E Phòng, F Món, G Số tiền, H Trạng thái, I Số ngày nợ, J Số lần nhắc, K Ngày nhắc gần nhất, L Đã thu tiền, M Ngày thu, N Ghi chú.
+const DEBT_POS = { date: 1, name: 2, toa: 3, phong: 4, count: 9, remindedAt: 10, paid: 11, paidAt: 12, note: 13 };
 
 export interface AnalyzeInput {
   prices?: string;
@@ -346,6 +358,8 @@ function parsePrices(text: string, override: number | undefined, warnings: Impor
     warnings.push({ file: 'prices', row: 1, message: 'Không thấy cột "Món" và "Giá bán" trong BẢNG GIÁ' });
     return { rows: [] as PriceRow[], multiplier: null };
   }
+  // Kiểu ngày đoán theo cả cột (một ô "01/10" đứng riêng thì không phân biệt được dd/mm hay mm/dd).
+  const dateFmt = detectDateFormat(rows.slice(start).map((r) => cellOf(r, col.effectiveFrom)).filter(Boolean));
   const raw = rows.slice(start).map((r, i) => ({
     row: start + i + 1,
     r,
@@ -364,7 +378,18 @@ function parsePrices(text: string, override: number | undefined, warnings: Impor
     const price = x.price == null ? null : round(x.price * k);
     if (price == null) warnings.push({ file: 'prices', row: x.row, message: `"${name}" không đọc được giá` });
     const profit = x.profit != null ? round(x.profit * k) : x.cost != null && price != null ? price - round(x.cost * k) : null;
-    out.push({ row: x.row, name, price, profit, unit: cellOf(x.r, col.unit), group: cellOf(x.r, col.group) });
+    const eff = cellOf(x.r, col.effectiveFrom);
+    out.push({
+      row: x.row,
+      name,
+      price,
+      profit,
+      unit: cellOf(x.r, col.unit),
+      group: cellOf(x.r, col.group),
+      // BẢNG GIÁ ghi ngày kiểu dd/mm/yyyy.
+      effectiveFrom: eff ? parseDate(eff, dateFmt) : null,
+      inactive: parseBool(cellOf(x.r, col.inactive)),
+    });
   }
   return { rows: out, multiplier: k };
 }
@@ -420,6 +445,8 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
         ...addr,
         items: [],
         adjustment: 0,
+        sheetRevenue: 0,
+        sheetProfit: 0,
         notes: [],
         delivered: false,
         paid: false,
@@ -430,20 +457,29 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
       orders.set(key, o);
     }
     o.rows.push(row);
-    o.adjustment += round(adjustment ?? 0);
+    const rowAdj = round(adjustment ?? 0);
+    o.adjustment += rowAdj;
     const note = cellOf(r, col.note);
     if (note && !o.notes.includes(note)) o.notes.push(note);
     o.delivered ||= parseBool(cellOf(r, col.delivered));
     o.paid ||= parseBool(cellOf(r, col.paid));
     o.cancelled ||= parseBool(cellOf(r, col.cancelled));
-    if (!product) continue;
-    const qty = parseQty(cellOf(r, col.qty));
-    if (qty == null || qty <= 0) {
-      warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ dòng món` });
-      continue;
-    }
     const amountIn = money(r, col.amount);
     const profitIn = money(r, col.profit);
+    if (!product) {
+      // Dòng chỉ có điều chỉnh.
+      o.sheetRevenue += round(amountIn ?? rowAdj);
+      o.sheetProfit += round(profitIn ?? rowAdj);
+      continue;
+    }
+    const qty = parseQty(cellOf(r, col.qty));
+    if (qty == null || qty <= 0) {
+      // Bỏ dòng món nhưng vẫn giữ điều chỉnh của dòng (sheet vẫn cộng vào Thành tiền).
+      warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ dòng món, giữ điều chỉnh ${rowAdj}đ` });
+      o.sheetRevenue += round(amountIn ?? rowAdj);
+      o.sheetProfit += round(profitIn ?? rowAdj);
+      continue;
+    }
     const unitPrice = round(money(r, col.unitPrice) ?? (amountIn != null ? amountIn / qty : 0));
     const unitProfit = round(money(r, col.unitProfit) ?? (profitIn != null ? profitIn / qty : 0));
     o.items.push({
@@ -452,9 +488,12 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
       qty,
       unitPrice,
       unitProfit,
-      amount: round(amountIn ?? qty * unitPrice),
-      profit: round(profitIn ?? qty * unitProfit),
+      // SỔ ĐƠN: Thành tiền = SL × Đơn giá + điều chỉnh (cùng dòng) → tách điều chỉnh ra để không cộng 2 lần.
+      amount: amountIn != null ? round(amountIn) - rowAdj : round(qty * unitPrice),
+      profit: profitIn != null ? round(profitIn) - rowAdj : round(qty * unitProfit),
     });
+    o.sheetRevenue += amountIn != null ? round(amountIn) : round(qty * unitPrice) + rowAdj;
+    o.sheetProfit += profitIn != null ? round(profitIn) : round(qty * unitProfit) + rowAdj;
   }
   return { orders: [...orders.values()], fmt, multiplier: k, count };
 }
@@ -493,12 +532,17 @@ function parseDebts(text: string, fmtOverride: DateFormat | undefined, warnings:
 /** Đề xuất ánh xạ tên món trên sheet → món gốc + bậc giá + ngày áp dụng. BẢNG GIÁ trước, món chỉ có trong SỔ ĐƠN sau. */
 export function proposeProducts(priceRows: PriceRow[], orders: ImportOrder[], firstDate: string | null, year: number, today?: string): ProductMapRow[] {
   const out = new Map<string, ProductMapRow>();
-  const add = (sourceName: string, r: Omit<ProductMapRow, 'sourceName' | 'baseName' | 'tier' | 'effectiveFrom'>) => {
-    if (out.has(fold(sourceName))) return;
+  const add = (sourceName: string, r: Omit<ProductMapRow, 'sourceName' | 'baseName' | 'tier' | 'effectiveFrom'>, sheetFrom: string | null = null) => {
     const p = parseProductName(sourceName, year, today);
-    out.set(fold(sourceName), { sourceName, baseName: p.baseName, tier: p.tier, effectiveFrom: p.effectiveFrom ?? firstDate ?? DEFAULT_START, ...r });
+    // Ngày trong tên món > cột "Áp dụng từ ngày" của BẢNG GIÁ > ngày đơn đầu tiên.
+    const effectiveFrom = p.effectiveFrom ?? sheetFrom ?? firstDate ?? DEFAULT_START;
+    // Cùng tên nhưng khác ngày áp dụng (VD "Cánh gà nướng" 25.000đ từ 01/10 và 22.500đ từ 19/11) là 2 mức giá.
+    // Dòng từ SỔ ĐƠN chỉ bổ sung khi BẢNG GIÁ chưa có tên đó.
+    const key = r.source === 'prices' ? `${fold(sourceName)}|${effectiveFrom}` : fold(sourceName);
+    if (out.has(key) || (r.source === 'orders' && [...out.values()].some((x) => fold(x.sourceName) === key))) return;
+    out.set(key, { sourceName, baseName: p.baseName, tier: p.tier, effectiveFrom, ...r });
   };
-  for (const r of priceRows) add(r.name, { price: r.price, profit: r.profit, source: 'prices', unit: r.unit, group: r.group });
+  for (const r of priceRows) add(r.name, { price: r.price, profit: r.profit, source: 'prices', unit: r.unit, group: r.group, inactive: r.inactive }, r.effectiveFrom);
   const lines = orders.flatMap((o) => o.items.map((i) => ({ ...i, date: o.date }))).sort((a, b) => a.date.localeCompare(b.date));
   for (const l of lines) add(l.productName, { price: l.unitPrice || null, profit: l.unitPrice ? l.unitProfit : null, source: 'orders', unit: '', group: '' });
   return [...out.values()];
@@ -577,8 +621,8 @@ export function sheetDayTotals(orders: ImportOrder[]) {
   for (const o of orders) {
     if (o.cancelled) continue;
     const d = days.get(o.date) ?? { revenue: 0, profit: 0 };
-    d.revenue += o.items.reduce((s, i) => s + i.amount, 0) + o.adjustment;
-    d.profit += o.items.reduce((s, i) => s + i.profit, 0) + o.adjustment;
+    d.revenue += o.sheetRevenue;
+    d.profit += o.sheetProfit;
     days.set(o.date, d);
   }
   return days;

@@ -89,8 +89,10 @@ export interface DispatchResult {
 
 const UNSLOTTED = 24 * 60;
 
-export function shipperAccepts(s: Pick<DispatchShipper, 'acceptBefore' | 'acceptFrom'>, slot: number): boolean {
+/** Giống công thức XẾP SHIP: người có giới hạn giờ không nhận đơn chưa có ca. */
+export function shipperAccepts(s: Pick<DispatchShipper, 'acceptBefore' | 'acceptFrom'>, slot: number | null): boolean {
   if (s.acceptBefore == null && s.acceptFrom == null) return true;
+  if (slot == null) return false;
   return (s.acceptBefore != null && slot < s.acceptBefore) || (s.acceptFrom != null && slot >= s.acceptFrom);
 }
 
@@ -128,9 +130,8 @@ export function dispatch(input: {
   const assigned = new Map<number, { shipperId: number | null; overCap: boolean; manual: boolean }>();
 
   for (const trip of trips) {
-    // 3. Người có mặt: nhận được ca mở lượt, theo thứ tự ưu tiên; chỉ maxConcurrent người đầu hoạt động.
-    const availShippers = shippers.filter((s) => shipperAccepts(s, trip.open ?? UNSLOTTED));
-    trip.available = availShippers.map((s) => s.id);
+    // 3. Người có mặt (để hiển thị theo ca mở lượt); khi gán thì xét theo ca của từng đơn như công thức gốc.
+    trip.available = shippers.filter((s) => shipperAccepts(s, trip.open)).map((s) => s.id);
     trip.active = trip.available.slice(0, st.maxConcurrent);
     const tripOrders = input.orders.filter((o) => tripOf(o) === trip);
 
@@ -179,9 +180,11 @@ export function dispatch(input: {
     // 6. Gán từng đơn.
     for (const o of queue) {
       const l = loc(o.location);
-      let chosen: number | undefined = trip.active.find((sid) => has(sid, l.code) && fits(sid, reduced(l.minutes)));
+      const available = shippers.filter((s) => shipperAccepts(s, o.slotMinutes)).map((s) => s.id);
+      const active = available.slice(0, st.maxConcurrent);
+      let chosen: number | undefined = active.find((sid) => has(sid, l.code) && fits(sid, reduced(l.minutes)));
       if (chosen == null) {
-        const ok = trip.active.filter((sid) => fits(sid, l.minutes));
+        const ok = active.filter((sid) => fits(sid, l.minutes));
         chosen = l.far
           ? ok[0]
           : ok.reduce<number | undefined>(
@@ -192,11 +195,10 @@ export function dispatch(input: {
       let overCap = false;
       if (chosen == null) {
         overCap = true;
-        const pool = trip.available.length ? trip.available : shippers.map((s) => s.id);
-        chosen = pool.reduce<number | undefined>((best, sid) => {
-          if (best == null) return sid;
-          return (load.get(sid) ?? 0) + cost(sid, l) < (load.get(best) ?? 0) + cost(best, l) ? sid : best;
-        }, undefined);
+        // Không ai vừa trần: người có mặt có (tải + phút) nhỏ nhất; không ai có mặt: người ưu tiên số 1.
+        chosen = available.length
+          ? available.reduce((best, sid) => ((load.get(sid) ?? 0) + cost(sid, l) < (load.get(best) ?? 0) + cost(best, l) ? sid : best))
+          : shippers[0]?.id;
       }
       if (chosen != null) take(chosen, l.code, cost(chosen, l));
       assigned.set(o.id, { shipperId: chosen ?? null, overCap, manual: false });

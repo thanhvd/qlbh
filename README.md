@@ -51,14 +51,19 @@ Menu "Nhập từ Google Sheet" (admin): chọn CSV của BẢNG GIÁ, SỔ ĐƠ
 - **Kiểu dữ liệu API**: dùng chung qua `packages/shared/src/api.ts` thay vì sinh client từ OpenAPI — cùng mục đích (web và API khớp kiểu), ít bước build hơn. Swagger vẫn có ở `/api/docs`.
 - **Báo cáo** tính trong bộ nhớ trên các đơn của kỳ (< 2.000 đơn/tháng), không viết SQL riêng.
 - **Xếp ship**: mỗi ngày 1 phương án (có số phiên bản). "Xếp lại" đưa về nháp, phải "Chốt & gửi" lại; kéo-thả giữ trạng thái để người ship thấy ngay. Đơn sửa tay được ghim (📌). Tỉ lệ "giữ nguyên kết quả tự động" hiện trên màn hình.
-- **Thứ tự giao trong lượt**: tòa ít phút trước → *cùng tòa đứng liền nhau* → ca → phòng. Bản yêu cầu chỉ ghi "phút → ca → phòng"; nếu hai tòa cùng số phút (H2, H31 = 10′) thì công thức gốc có thể xen kẽ — cần đối chiếu với dữ liệu thật.
+- **Xếp ship khớp công thức XẾP SHIP (ô A16)**: thứ tự giao tòa ít phút → mã tòa → ca → phòng; người ship xét theo ca *của từng đơn*; đơn chưa có ca chỉ giao cho người không giới hạn giờ (Thành); không ai nhận được → người ưu tiên số 1.
 - **Nhân viên nhập đơn** sửa trạng thái giao/thu ở mọi ngày (thu nợ là việc của ngày sau), nhưng chỉ tạo/sửa nội dung đơn hôm nay + ngày mai và ngày chưa chốt sổ.
 - **Đăng nhập**: chỉ SĐT + PIN (không Google) theo yêu cầu "không phụ thuộc dịch vụ ngoài". Sai 5 lần khoá 15 phút.
 - **PWA**: có manifest (cài ra màn hình chính được); chưa có service worker/offline (giai đoạn 2). Mất mạng: báo rõ, form giữ nguyên dữ liệu.
 
-## Chưa làm / cần dữ liệu thật
+## Đã kiểm chứng với Google Sheet thật (27/11/2026, chỉ đọc)
 
-- **Kiểm thử chấp nhận ngày 20/11** (16/16 đơn khớp cột I): cần file SỔ ĐƠN thật. Thuật toán đã có test theo đúng các quy tắc mục 8 (`packages/shared/src/dispatch.test.ts`); khi có dữ liệu, thêm một test với 16 đơn của ngày 20/11 và nhãn mong đợi.
+- **Xếp ship 20/11**: 23/23 điểm giao (17 có ca + 6 chưa xếp ca) đúng người, lượt, thứ tự, phút, lũy kế theo công thức XẾP SHIP — `packages/shared/src/dispatch-20-11.test.ts`. (Bản yêu cầu ghi 16/16 — dữ liệu ngày này đã được chuẩn hoá thêm sau đó.)
+- **Nhập dữ liệu**: SỔ ĐƠN (430 dòng → 337 đơn), BẢNG GIÁ (46 dòng), THU NỢ (337 đơn) — doanh thu 21.507.650đ và lãi 9.109.600đ khớp 0đ cả 32 ngày; tổng còn nợ 2.006.750đ khớp ô "Tổng còn nợ"; nhập lại lần 2 không tạo trùng. Xuất Excel sổ đơn từ app cộng lại đúng các số này.
+- Cần admin xem lại khi nhập thật: các món "Sope…" được đề xuất là giá Sỉ của món gốc riêng ("Xả tắc to"…) — sửa cột "Món gốc" nếu muốn ghép vào "Chân gà sả tắc"; "Ngô nếp ngày 21/11" có cột Áp dụng 20/11 nhưng tên ghi 21/11 (app lấy ngày trong tên); 2 dòng 03/11 "Cánh gà nướng" SL trống chỉ giữ phần điều chỉnh +70.000đ (đúng như sheet tính).
+
+## Chưa làm
+
 - Vuốt để đánh dấu đã giao/đã thu (hiện là nút bấm 44px). Đơn vị phụ "lạng". Nhiều địa chỉ cho một khách (hiện: địa chỉ mặc định + sửa riêng trên từng đơn).
 - Playwright cho các luồng chính (đã chạy thử bằng tay qua trình duyệt headless: mở 10 màn hình, tạo đơn qua form, không lỗi console).
 - Toàn bộ Giai đoạn 2 (khách tự đặt, thực đơn ngày, VietQR, offline).

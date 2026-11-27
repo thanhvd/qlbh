@@ -179,26 +179,35 @@ export class ReportsService {
     });
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('SỔ ĐƠN');
-    ws.addRow(['Ngày', 'Ca', 'Khách', 'Tòa', 'Phòng', 'Món', 'SL', 'Đơn giá', 'Thành tiền', 'Lãi/ĐVT', 'Lãi', '± Điều chỉnh', 'Ghi chú', 'Người ship', 'Đã giao', 'Đã thu tiền', 'Huỷ']);
+    // Đúng cột A..Q của SỔ ĐƠN thật; Thành tiền/Lãi đã gồm điều chỉnh của dòng (như công thức sheet). R, S là cột thêm.
+    ws.addRow(['Ngày', 'Ca', 'Khách hàng', 'Tòa', 'Phòng', 'Món', 'SL', 'ĐVT', 'Đơn giá', 'Lãi/ĐVT', '± Điều chỉnh (đ)', 'Thành tiền', 'Lãi', 'Giờ giao / Ghi chú', 'Đã giao', 'Đã thu tiền', 'Thu nợ', 'Người ship', 'Huỷ']);
+    const today = todayVN();
     for (const o of rows) {
-      o.items.forEach((i, idx) => {
+      const owing = !o.paid && o.deliveryStatus !== 'cancelled' && (o.deliveryStatus === 'delivered' || isoDate(o.date)! < today);
+      const thuNo = o.paid && o.paidVia === 'debt' ? '✔ Thu nợ' : owing ? 'Còn nợ' : '';
+      // Đơn chỉ còn điều chỉnh (không dòng món) vẫn phải có 1 dòng để tổng Thành tiền khớp.
+      const lines = o.items.length ? o.items : o.adjustment ? [null] : [];
+      lines.forEach((i, idx) => {
+        const adj = idx === 0 ? o.adjustment : 0;
         ws.addRow([
           formatDate(isoDate(o.date)!),
           o.slotMinutes == null ? '' : slotLabel(o.slotMinutes),
           o.customer.name,
           o.locationCode ?? '',
           o.room ?? '',
-          i.product.name,
-          Number(i.qty),
-          i.unitPrice,
-          i.amount,
-          i.unitProfit,
-          i.profit,
-          idx === 0 ? o.adjustment || '' : '',
+          i?.product.name ?? '',
+          i ? Number(i.qty) : '',
+          i?.product.unit ?? '',
+          i?.unitPrice ?? '',
+          i?.unitProfit ?? '',
+          adj || '',
+          (i?.amount ?? 0) + adj,
+          (i?.profit ?? 0) + adj,
           idx === 0 ? [o.note, o.adjustmentReason].filter(Boolean).join(' · ') : '',
-          o.stops[0]?.label ?? '',
           o.deliveryStatus === 'delivered',
           o.paid,
+          thuNo,
+          o.stops[0]?.label ?? '',
           o.deliveryStatus === 'cancelled',
         ]);
       });

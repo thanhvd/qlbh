@@ -113,7 +113,7 @@ export class ImportController {
           let p = byName.get(key);
           const needDecimal = decimal.has(fold(m.sourceName));
           if (!p) {
-            p = await tx.product.create({ data: { name: m.baseName, unit: m.unit || 'phần', group: m.group, allowDecimal: needDecimal } });
+            p = await tx.product.create({ data: { name: m.baseName, unit: m.unit || 'phần', group: m.group, allowDecimal: needDecimal, active: !m.inactive } });
             byName.set(key, p);
             c.products++;
           } else if (needDecimal && !p.allowDecimal) {
@@ -306,9 +306,14 @@ function parseDecisions(raw?: string): Decisions {
 
 /** Áp chỉnh sửa của admin (baseName, tier, effectiveFrom) lên ánh xạ tự động; giá/lãi luôn lấy từ file. */
 function applyProductMap(auto: ProductMapRow[], edits: NonNullable<Decisions['productMap']>): ProductMapRow[] {
-  const byName = new Map(edits.map((e) => [fold(String(e?.sourceName ?? '')), e]));
+  // Món trùng tên (khác ngày áp dụng) khớp lần lượt theo thứ tự trong bảng xem trước.
+  const byName = new Map<string, (typeof edits)[number][]>();
+  for (const e of edits) {
+    const k = fold(String(e?.sourceName ?? ''));
+    byName.set(k, [...(byName.get(k) ?? []), e]);
+  }
   return auto.map((m) => {
-    const e = byName.get(fold(m.sourceName));
+    const e = byName.get(fold(m.sourceName))?.shift();
     if (!e) return m;
     const baseName = cleanName(String(e.baseName ?? ''));
     if (!baseName) throw new BadRequestException(`"${m.sourceName}": tên món gốc trống`);
