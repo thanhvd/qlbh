@@ -28,9 +28,9 @@
 
 ## 5. Kiểm tra tích hợp trên môi trường thật
 
-- [ ] 5.1 Kiểm tra định tuyến theo spec `hosting`: `/api/auth/me` → 401; `/orders` → 200 `index.html` `Cache-Control: no-cache`; một file `/assets/*` thật → `immutable`; `/assets/khong-co.js` → 404
+- [x] 5.1 Kiểm tra định tuyến theo spec `hosting`: `/api/auth/me` → 401; `/orders` → 200 `index.html` `Cache-Control: no-cache`; một file `/assets/*` thật → `immutable`; `/assets/khong-co.js` → 404
 - [ ] 5.2 Đăng nhập bằng tài khoản admin seed trên `https://qlbh.thanhvu.work`, đổi PIN, rồi xoá `ADMIN_PIN` khỏi `.env`; kiểm tra socket nâng cấp WebSocket (log API có kết nối socket, hoặc DevTools thấy `101 Switching Protocols`) và sửa dữ liệu ở tab này thì tab khác tự cập nhật
-- [ ] 5.3 Kiểm tra IP client thật theo spec `auth`: đăng nhập sai một lần qua HTTPS, xem trong log API/bộ đếm rằng IP ghi nhận là IP public của máy gửi, không phải `172.18.x.x`; gửi kèm `X-Forwarded-For: 9.9.9.9` vẫn ghi đúng IP thật, kể cả khi vào qua IPv6 (nguồn là gateway `proxy-net`)
+- [x] 5.3 Kiểm tra IP client thật theo spec `auth`: đăng nhập sai một lần qua HTTPS, xem trong log API/bộ đếm rằng IP ghi nhận là IP public của máy gửi, không phải `172.18.x.x`; gửi kèm `X-Forwarded-For: 9.9.9.9` vẫn ghi đúng IP thật, kể cả khi vào qua IPv6 (nguồn là gateway `proxy-net`)
 - [ ] 5.4 Chạy backup thủ công `docker compose -f infra/docker-compose.yml exec backup backup.sh`, rồi `./infra/restore.sh --test <file>`; kiểm tra có file `.sql.gz.gpg` mới, `last-status` báo thành công và lệnh thử khôi phục in số dòng các bảng
 - [ ] 5.5 Thử quay lui: `./infra/deploy.sh rollback` hai lần (đi và về) sau một lần deploy lại; kiểm tra app vẫn chạy và trả 200 sau mỗi lần
 

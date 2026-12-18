@@ -14,7 +14,7 @@ Internet --> Nginx Proxy Manager :443 (TLS Let's Encrypt, Websockets)
 
 - Stack `qlbh` **không publish cổng nào**. Chỉ `web` gắn vào `proxy-net`; `api` ở mạng `app`; `postgres`, `backup` ở mạng `db` (internal).
 - TLS, chuyển hướng HTTP→HTTPS do NPM lo. Caddy lo định tuyến, cache, header bảo mật (kể cả HSTS).
-- Caddy chỉ tin `X-Forwarded-For` từ container trên `proxy-net` **trừ gateway của mạng** (kết nối IPv6 qua docker-proxy tới NPM mang IP gateway; tin nó thì client giả được IP) và gửi sang API đúng một IP client → giới hạn đăng nhập sai theo IP đếm đúng IP người dùng. Danh sách dải tin cậy (`TRUSTED_PROXIES`) do `deploy.sh` tự tính từ `docker network inspect proxy-net` mỗi lần chạy — vì vậy luôn chạy `up` qua `deploy.sh`.
+- Caddy chỉ tin `X-Forwarded-For` từ container trên `proxy-net` **trừ gateway của mạng** (kết nối IPv6 qua docker-proxy tới NPM mang IP gateway; tin nó thì client giả được IP) và gửi sang API đúng một IP client → giới hạn đăng nhập sai theo IP đếm đúng IP người dùng. Danh sách dải tin cậy (`TRUSTED_PROXIES`) do `deploy.sh` tự tính từ `docker network inspect proxy-net` và ghi vào `infra/.env` mỗi lần chạy (đừng sửa tay).
 - Ngoài phạm vi repo: NPM (compose của user `ubuntu`), ufw, luật DOCKER-USER (cổng 81 chỉ mở cho IP tin cậy), cập nhật hệ điều hành.
 
 ## 1. Yêu cầu

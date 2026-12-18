@@ -38,7 +38,12 @@ for line in sys.stdin:
     out += [str(x) for x in sorted(n.address_exclude(ip.ip_network(f"{gw}/32")))]
 print(" ".join(out))')
 [[ -n $TRUSTED_PROXIES ]] || { echo "Không tính được dải tin cậy của proxy-net" >&2; exit 1; }
-export TRUSTED_PROXIES
+# Ghi vào .env để mọi lệnh docker compose (exec, logs, restore.sh…) đều đọc được.
+if grep -q '^TRUSTED_PROXIES=' .env; then
+  sed -i "s|^TRUSTED_PROXIES=.*|TRUSTED_PROXIES=$TRUSTED_PROXIES|" .env
+else
+  printf '\n# Tự ghi bởi deploy.sh (dải proxy-net trừ gateway). Đừng sửa tay.\nTRUSTED_PROXIES=%s\n' "$TRUSTED_PROXIES" >> .env
+fi
 
 if [[ ${1:-} == rollback ]]; then
   for img in "${images[@]}"; do

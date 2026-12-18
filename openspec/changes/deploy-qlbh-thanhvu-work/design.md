@@ -54,7 +54,7 @@ db (internal: true)  : api, postgres, backup
 NPM (nginx) gửi `X-Forwarded-For: <XFF client gửi>, <IP client thật>`. Caddy:
 
 - global `servers { trusted_proxies static {$TRUSTED_PROXIES}  trusted_proxies_strict }` — chỉ tin XFF khi request tới từ container trên `proxy-net`; `strict` đọc XFF từ phải sang trái, bỏ qua IP tin cậy, lấy IP đầu tiên không tin cậy → chính IP NPM đã nối vào, client không giả được.
-- `TRUSTED_PROXIES` = dải `proxy-net` **trừ gateway**, do `deploy.sh` tính từ `docker network inspect proxy-net` mỗi lần chạy (compose bắt buộc biến này). Lý do (phát hiện khi kiểm tra thật): kết nối IPv6 tới VPS đi qua docker-proxy (userland) nên NPM thấy nguồn là gateway `172.18.0.1`; nếu tin cả /16 thì client IPv6 tự đặt `X-Forwarded-For` và né được giới hạn theo IP.
+- `TRUSTED_PROXIES` = dải `proxy-net` **trừ gateway**, do `deploy.sh` tính từ `docker network inspect proxy-net` và ghi vào `infra/.env` mỗi lần chạy (để mọi lệnh compose khác đọc được; compose bắt buộc biến này). Lý do (phát hiện khi kiểm tra thật): kết nối IPv6 tới VPS đi qua docker-proxy (userland) nên NPM thấy nguồn là gateway `172.18.0.1`; nếu tin cả /16 thì client IPv6 tự đặt `X-Forwarded-For` và né được giới hạn theo IP.
 - trong `reverse_proxy` tới api: `header_up X-Forwarded-For {client_ip}` — API nhận đúng 1 IP, `trust proxy = 1` của API cho `req.ip` đúng IP client.
 
 Nếu bỏ bước này: Caddy coi NPM là client → mọi người dùng chung IP của NPM → một người sai PIN 20 lần là cả cửa hàng bị 429.
@@ -73,7 +73,7 @@ Tạo qua API NPM tại `http://127.0.0.1:81/api` (hoặc qua giao diện): ch�
 
 ### 6. Bí mật trong `.env`
 
-`POSTGRES_PASSWORD` (`openssl rand -hex 24`), `BACKUP_PASSPHRASE` (`openssl rand -base64 32`) sinh trên VPS. Passphrase phải được người dùng lưu vào trình quản lý mật khẩu — mất là không giải mã được backup. `ADMIN_PHONE`/`ADMIN_PIN` chỉ dùng cho seed; xoá `ADMIN_PIN` khỏi `.env` sau khi đổi PIN lần đầu. Bỏ `DOMAIN`, `BACKUP_PUSH_URL`, `DISK_PUSH_URL`, `DISK_LIMIT` khỏi `.env.example`. Dải tin cậy không nằm trong `.env` (tự tính, xem quyết định 3).
+`POSTGRES_PASSWORD` (`openssl rand -hex 24`), `BACKUP_PASSPHRASE` (`openssl rand -base64 32`) sinh trên VPS. Passphrase phải được người dùng lưu vào trình quản lý mật khẩu — mất là không giải mã được backup. `ADMIN_PHONE`/`ADMIN_PIN` chỉ dùng cho seed; xoá `ADMIN_PIN` khỏi `.env` sau khi đổi PIN lần đầu. Bỏ `DOMAIN`, `BACKUP_PUSH_URL`, `DISK_PUSH_URL`, `DISK_LIMIT` khỏi `.env.example`. Dải tin cậy `TRUSTED_PROXIES` do `deploy.sh` tự ghi vào `.env`, không có trong `.env.example` (xem quyết định 3).
 
 ## Risks / Trade-offs
 
