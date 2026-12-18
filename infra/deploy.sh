@@ -3,14 +3,14 @@
 #   ./infra/deploy.sh                    # git pull, build, giữ bản trước để quay lui, up -d
 #   ./infra/deploy.sh rollback           # đổi chỗ bản hiện tại <-> bản trước (chạy lại = quay về)
 #   ./infra/deploy.sh user@host [rollback]   # như trên nhưng chạy trên VPS qua SSH
-# Thư mục repo trên VPS (khi dùng SSH): QLBH_DIR, mặc định ~/qlbh.
+# Thư mục repo trên VPS (bản clone chỉ để deploy, khi dùng SSH): QLBH_DIR, mặc định ~/qlbh-prod.
 # Lưu ý: rollback KHÔNG hoàn tác migration database.
 set -euo pipefail
 
 if [[ $# -gt 0 && $1 != rollback ]]; then
   host=$1; shift
   # shellcheck disable=SC2029  # cố ý mở rộng biến phía máy cá nhân
-  exec ssh -t "$host" "cd ${QLBH_DIR:-qlbh} && ./infra/deploy.sh $*"
+  exec ssh -t "$host" "cd ${QLBH_DIR:-qlbh-prod} && ./infra/deploy.sh $*"
 fi
 
 cd "$(dirname "$0")"
@@ -18,6 +18,12 @@ cd "$(dirname "$0")"
 compose() { docker compose -f docker-compose.yml "$@"; }
 images=(qlbh-api qlbh-web)
 has() { docker image inspect "$1" >/dev/null 2>&1; }
+
+# Stack chạy sau Nginx Proxy Manager: cần mạng docker `proxy-net` của NPM có sẵn.
+docker network inspect proxy-net >/dev/null 2>&1 || {
+  echo "Thiếu mạng docker 'proxy-net' (mạng của Nginx Proxy Manager). Xem infra/server-setup.md." >&2
+  exit 1
+}
 
 if [[ ${1:-} == rollback ]]; then
   for img in "${images[@]}"; do

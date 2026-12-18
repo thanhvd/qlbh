@@ -1,4 +1,5 @@
-# Production trên 1 VPS. Biến lấy từ infra/.env (xem .env.example).
+# Production trên VPS dùng chung, sau Nginx Proxy Manager (mạng docker `proxy-net` có sẵn).
+# Không publish cổng nào: NPM trỏ http://qlbh-web:80. Biến lấy từ infra/.env (xem .env.example).
 # Không chạy tay `up` lần đầu — dùng ./infra/deploy.sh.
 name: qlbh
 
@@ -9,24 +10,23 @@ x-logging: &logging
     max-file: "14"
 
 services:
-  caddy:
+  web:
     build:
       context: ..
       dockerfile: infra/Dockerfile.web
     image: qlbh-web:latest
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp" # HTTP/3
     environment:
-      DOMAIN: ${DOMAIN:?}
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-172.18.0.0/16}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - api
-    networks: [web]
+    networks:
+      app:
+      proxy-net:
+        aliases: [qlbh-web]
     logging: *logging
 
   api:
@@ -45,7 +45,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [web, db]
+    networks: [app, db]
     logging: *logging
 
   postgres:
@@ -77,31 +77,23 @@ services:
       PGDATABASE: qlbh
       BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?}
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
-      BACKUP_PUSH_URL: ${BACKUP_PUSH_URL:-}
       TZ: ${TZ:-Asia/Ho_Chi_Minh}
     volumes:
       - ./backups:/backups
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [web, db] # web: để báo về uptime-kuma
-    logging: *logging
-
-  uptime-kuma:
-    image: louislam/uptime-kuma:1
-    restart: unless-stopped
-    volumes:
-      - kuma_data:/app/data
-    networks: [web]
+    networks: [db]
     logging: *logging
 
 networks:
-  web:
+  app:
   db:
     internal: true # postgres không ra được Internet, không publish cổng
+  proxy-net:
+    external: true # mạng của Nginx Proxy Manager; chỉ `web` gắn vào
 
 volumes:
   caddy_data:
   caddy_config:
   pgdata:
-  kuma_data:

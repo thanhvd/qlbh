@@ -4,7 +4,7 @@ Thay file Google Sheet "Đơn Phượng Tiểu Nhị": nhập đơn nhanh trên 
 
 ## Chạy trên máy dev
 
-Cần Node 22+, pnpm 9, Docker.
+Cần Node 26+, pnpm 9, Docker.
 
 ```bash
 pnpm install
@@ -27,18 +27,17 @@ Kiểm thử: `pnpm test` (shared: Vitest — giá theo ngày, trạng thái n�
 | `packages/shared` | Logic dùng chung web + API: `dispatch.ts` (xếp ship), `money.ts` (giá hiệu lực, tổng đơn), `debt.ts` (trạng thái/màu nợ), `text.ts` (tìm không dấu, chuẩn hoá tòa/phòng), `parse-message.ts` (dán tin Zalo), `vietqr.ts` (chuỗi VietQR + CRC, nội dung CK theo mã đơn), `api.ts` (kiểu dữ liệu response) |
 | `apps/api` | NestJS 11 + Prisma 6 + PostgreSQL. Module: auth, catalog, customers, config, orders + debts, prep, bill (PDF bill giao hàng kèm QR VietQR, pdfkit + qrcode + font Roboto ở `apps/api/assets/fonts`), dispatch, reports (+ Excel), import, realtime (socket.io), audit |
 | `apps/web` | React 19 + Vite + MUI 7 (DataGrid, Date Pickers) + TanStack Query. 11 màn hình, mobile-first |
-| `infra` | Docker Compose production (Caddy HTTPS, api, postgres nội bộ, backup mã hoá, Uptime Kuma), `deploy.sh` / rollback / `restore.sh`, hướng dẫn `server-setup.md` |
+| `infra` | Docker Compose production chạy sau Nginx Proxy Manager dùng chung (Caddy HTTP nội bộ, api, postgres nội bộ, backup mã hoá), `deploy.sh` / rollback / `restore.sh`, hướng dẫn `server-setup.md` |
 
 ## Triển khai VPS
 
-Xem `infra/server-setup.md`. Tóm tắt:
+Production: `https://qlbh.thanhvu.work`, chạy trên VPS dùng chung sau Nginx Proxy Manager. Xem `infra/server-setup.md`. Tóm tắt (trong bản clone deploy `~/qlbh-prod`):
 
 ```bash
-cp infra/.env.example infra/.env && chmod 600 infra/.env    # điền DOMAIN, mật khẩu…
-./infra/deploy.sh                                            # build + chạy, migration tự chạy
+cp infra/.env.example infra/.env && chmod 600 infra/.env    # điền mật khẩu, admin…
+./infra/deploy.sh                                            # git pull + build + chạy, migration tự chạy
 docker compose -f infra/docker-compose.yml exec api node prisma/seed.js
-./infra/deploy.sh user@host            # các lần sau, từ laptop
-./infra/deploy.sh user@host rollback   # quay lại bản trước
+./infra/deploy.sh rollback             # quay lại bản trước
 ```
 
 ## Chuyển dữ liệu từ Google Sheet

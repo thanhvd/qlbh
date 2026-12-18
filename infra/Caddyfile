@@ -1,9 +1,20 @@
-# Caddy tự lấy chứng chỉ Let's Encrypt cho DOMAIN và status.DOMAIN
-# (cần bản ghi DNS A cho cả hai trỏ về VPS, cổng 80/443 mở).
+# Chạy sau Nginx Proxy Manager (NPM) dùng chung của VPS: NPM giữ TLS cho tên miền và
+# chuyển tiếp vào đây qua mạng docker `proxy-net` (http://qlbh-web:80). Caddy chỉ nghe HTTP nội bộ.
+
+{
+	auto_https off
+	servers {
+		# Chỉ tin X-Forwarded-For từ mạng của NPM; strict = đọc từ phải sang trái,
+		# lấy IP đầu tiên không tin cậy (IP mà NPM đã nối vào) → client không giả được.
+		trusted_proxies static {$TRUSTED_PROXY_CIDR:172.18.0.0/16}
+		trusted_proxies_strict
+	}
+}
 
 (common) {
 	encode zstd gzip
 	header {
+		# Trình duyệt nhận qua HTTPS của NPM nên HSTS vẫn có hiệu lực; NPM không bật HSTS để tránh trùng.
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
@@ -12,14 +23,21 @@
 	}
 }
 
-{$DOMAIN} {
+# API gửi sang api đúng 1 IP client (API tin đúng 1 hop X-Forwarded-For).
+(to_api) {
+	reverse_proxy api:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+:80 {
 	import common
 
 	handle /api/* {
-		reverse_proxy api:3000
+		import to_api
 	}
 	handle /socket.io/* {
-		reverse_proxy api:3000
+		import to_api
 	}
 
 	# File có hash trong tên: cache 1 năm. Không fallback về index.html (thiếu file thì 404).
@@ -36,10 +54,4 @@
 		try_files {path} /index.html
 		file_server
 	}
-}
-
-# Uptime Kuma (tự có đăng nhập riêng).
-status.{$DOMAIN} {
-	import common
-	reverse_proxy uptime-kuma:3001
 }
