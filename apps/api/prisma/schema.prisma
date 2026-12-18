@@ -71,7 +71,6 @@ model Customer {
   locationCode String?
   room         String?
   priceTier    String   @default("retail")
-  defaultSlot  Int?
   pickup       Boolean  @default(false) // tự đến lấy, không vào xếp ship
   note         String?
   archived     Boolean  @default(false)

@@ -17,6 +17,13 @@ export function parseSlot(raw: string | null | undefined): number | null {
   return h * 60 + min;
 }
 
+/** Ca hay dùng: ca nhiều đơn nhất, hoà thì ca có đơn gần nhất (`lastDate` YYYY-MM-DD); không có → null. */
+export function mostUsedSlot(rows: { slotMinutes: number; count: number; lastDate: string }[]): number | null {
+  let best: (typeof rows)[number] | undefined;
+  for (const r of rows) if (!best || r.count > best.count || (r.count === best.count && r.lastDate > best.lastDate)) best = r;
+  return best?.slotMinutes ?? null;
+}
+
 /** "HH:MM" cho input type=time. */
 export function minutesToHHMM(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

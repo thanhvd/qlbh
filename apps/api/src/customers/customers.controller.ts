@@ -1,12 +1,12 @@
 import { BadRequestException, Body, Controller, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { CustomerType, CustomerView, normalizeLocation, PriceTier } from '@qlbh/shared';
+import { CustomerType, CustomerView, mostUsedSlot, normalizeLocation, PriceTier } from '@qlbh/shared';
 import { Customer } from '@prisma/client';
 import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { EventsGateway } from '../common/events.gateway';
-import { PrismaService } from '../common/prisma.service';
+import { isoDate, PrismaService } from '../common/prisma.service';
 
 export class CustomerDto {
   @IsString() @MinLength(1) name: string;
@@ -16,7 +16,6 @@ export class CustomerDto {
   @IsOptional() @IsString() locationCode?: string | null;
   @IsOptional() @IsString() room?: string | null;
   @IsOptional() @IsIn(['retail', 'wholesale']) priceTier?: PriceTier;
-  @IsOptional() @IsInt() defaultSlot?: number | null;
   @IsOptional() @IsBoolean() pickup?: boolean;
   @IsOptional() @IsString() note?: string | null;
   @IsOptional() @IsBoolean() archived?: boolean;
@@ -30,7 +29,6 @@ export class UpdateCustomerDto implements Partial<CustomerDto> {
   @IsOptional() @IsString() locationCode?: string | null;
   @IsOptional() @IsString() room?: string | null;
   @IsOptional() @IsIn(['retail', 'wholesale']) priceTier?: PriceTier;
-  @IsOptional() @IsInt() defaultSlot?: number | null;
   @IsOptional() @IsBoolean() pickup?: boolean;
   @IsOptional() @IsString() note?: string | null;
   @IsOptional() @IsBoolean() archived?: boolean;
@@ -41,7 +39,7 @@ export class MergeCustomersDto {
   @IsInt() mergeId: number;
 }
 
-export const customerView = (c: Customer): CustomerView => ({
+export const customerView = (c: Customer, defaultSlot: number | null = null): CustomerView => ({
   id: c.id,
   name: c.name,
   aliases: c.aliases,
@@ -50,7 +48,7 @@ export const customerView = (c: Customer): CustomerView => ({
   locationCode: c.locationCode,
   room: c.room,
   priceTier: c.priceTier as PriceTier,
-  defaultSlot: c.defaultSlot,
+  defaultSlot,
   pickup: c.pickup,
   note: c.note,
   archived: c.archived,
@@ -84,7 +82,23 @@ export class CustomersController {
       where: all === '1' ? {} : { archived: false },
       orderBy: { name: 'asc' },
     });
-    return rows.map(customerView);
+    const slots = await this.usualSlots();
+    return rows.map((c) => customerView(c, slots.get(c.id) ?? null));
+  }
+
+  /** Ca hay dùng của từng khách, tính từ đơn chưa xoá, chưa huỷ, có ca. */
+  private async usualSlots(customerId?: number) {
+    const groups = await this.prisma.order.groupBy({
+      by: ['customerId', 'slotMinutes'],
+      where: { deletedAt: null, deliveryStatus: { not: 'cancelled' }, slotMinutes: { not: null }, ...(customerId ? { customerId } : {}) },
+      _count: { _all: true },
+      _max: { date: true },
+    });
+    const by = new Map<number, { slotMinutes: number; count: number; lastDate: string }[]>();
+    for (const g of groups) {
+      by.set(g.customerId, [...(by.get(g.customerId) ?? []), { slotMinutes: g.slotMinutes!, count: g._count._all, lastDate: isoDate(g._max.date)! }]);
+    }
+    return new Map([...by].map(([id, rows]) => [id, mostUsedSlot(rows)]));
   }
 
   @Post()
@@ -106,7 +120,7 @@ export class CustomersController {
     const c = await this.prisma.customer.update({ where: { id }, data: { ...dto, ...addr } });
     await this.audit.log(u.id, 'customer', id, 'update', before, c);
     this.events.emit('config');
-    return customerView(c);
+    return customerView(c, (await this.usualSlots(id)).get(id) ?? null);
   }
 
   /** Đơn gần nhất để "Lặp lại đơn". */

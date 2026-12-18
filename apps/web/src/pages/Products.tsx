@@ -26,7 +26,7 @@ import { DatePicker } from '@mui/x-date-pickers';
 import { formatDate, formatVnd, matches, PriceTier, ProductDetail, ProductView, todayVN, validatePrice } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errMsg, isAdmin, useMe } from '../api';
 import { useProducts } from '../data';
 import { useToast } from '../toast';
@@ -84,6 +84,13 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const [edit, setEdit] = useState<Partial<ProductView> | null>(null);
   const [price, setPrice] = useState<PriceForm | null>(null);
   const [error, setError] = useState('');
+  const [ask, setAsk] = useState<{ lines: number; from: string; answer: (v: boolean) => void } | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const askReprice = (lines: number, from: string) => new Promise<boolean>((answer) => setAsk({ lines, from, answer }));
+  const reply = (v: boolean) => {
+    ask?.answer(v);
+    setAsk(null);
+  };
 
   const refresh = (d?: ProductDetail) => {
     if (d) qc.setQueryData(['product', id], d);
@@ -106,7 +113,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
       let repriceOrders = false;
       if (price.effectiveFrom < todayVN()) {
         const { lines } = await api<{ lines: number }>(`/products/${id}/reprice-impact?tier=${price.tier}&from=${price.effectiveFrom}`);
-        if (lines) repriceOrders = confirm(`Cập nhật lại ${lines} dòng đơn từ ngày ${formatDate(price.effectiveFrom)} theo giá mới?\n(OK = cập nhật, Huỷ = giữ giá cũ trong các đơn)`);
+        if (lines) repriceOrders = await askReprice(lines, price.effectiveFrom);
       }
       refresh(await api<ProductDetail>(`/products/${id}/prices`, { body: { ...priceBody(price), repriceOrders } }));
       setPrice(null);
@@ -221,6 +228,18 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
         )}
         <Button onClick={() => (edit ? setEdit(null) : price ? setPrice(null) : onClose())}>{edit || price ? 'Huỷ' : 'Đóng'}</Button>
       </DialogActions>
+      {/* Mặc định không cập nhật đơn cũ: "Giữ giá cũ" được focus khi hộp thoại mở xong (autoFocus bị bẫy focus của hộp thoại món giành lại); Enter/Esc/bấm ngoài đều là giữ. */}
+      <Dialog open={!!ask} onClose={() => reply(false)} slotProps={{ transition: { onEntered: () => keepRef.current?.focus() } }}>
+        <DialogContent>
+          Cập nhật lại {ask?.lines} dòng đơn từ ngày {ask && formatDate(ask.from)} theo giá mới?
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => reply(true)}>Cập nhật {ask?.lines} dòng</Button>
+          <Button variant="contained" ref={keepRef} onClick={() => reply(false)}>
+            Giữ giá cũ
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

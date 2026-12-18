@@ -133,8 +133,10 @@ export class DebtsController {
   constructor(private svc: OrdersService) {}
 
   @Get()
-  list(@Query('filter') filter: 'owing' | 'all' = 'owing', @Query('customerId') customerId?: string) {
-    return this.svc.debts(filter, customerId ? Number(customerId) : undefined);
+  /** `include` = CSV `paid`, `notDelivered`; không có → chỉ đơn Còn nợ. */
+  list(@Query('include') include = '', @Query('customerId') customerId?: string) {
+    const inc = include.split(',');
+    return this.svc.debts({ paid: inc.includes('paid'), notDelivered: inc.includes('notDelivered') }, customerId ? Number(customerId) : undefined);
   }
 
   @Get('summary')

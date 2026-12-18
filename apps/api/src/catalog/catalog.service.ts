@@ -129,18 +129,24 @@ export class CatalogService {
       where: { productId, tier, effectiveFrom: { gt: toDate(from) } },
       orderBy: { effectiveFrom: 'asc' },
     });
-    // Khách sỉ cũng trả giá lẻ khi món chưa có giá sỉ.
-    // ponytail: chỉ xét "món có/không có giá sỉ nào", chưa xét giá sỉ bắt đầu giữa kỳ; tách theo ngày nếu thực tế cần.
-    const hasWholesale = tier === 'retail' && (await this.prisma.price.count({ where: { productId, tier: 'wholesale' } })) > 0;
-    const customer =
-      tier === 'wholesale' ? { priceTier: 'wholesale' } : hasWholesale ? { priceTier: { not: 'wholesale' } } : undefined;
+    // Giá Lẻ áp cho khách không phải Sỉ, và cho khách Sỉ ở những ngày trước giá Sỉ đầu tiên (resolvePrice rơi về giá Lẻ).
+    const firstWholesale =
+      tier === 'retail'
+        ? await this.prisma.price.findFirst({ where: { productId, tier: 'wholesale' }, orderBy: { effectiveFrom: 'asc' } })
+        : null;
+    const who: Prisma.OrderWhereInput =
+      tier === 'wholesale'
+        ? { customer: { priceTier: 'wholesale' } }
+        : firstWholesale
+          ? { OR: [{ customer: { priceTier: { not: 'wholesale' } } }, { date: { lt: firstWholesale.effectiveFrom } }] }
+          : {};
     const items = await this.prisma.orderItem.findMany({
       where: {
         productId,
         order: {
           deletedAt: null,
           date: { gte: toDate(from), ...(next ? { lt: next.effectiveFrom } : {}) },
-          ...(customer ? { customer } : {}),
+          ...who,
         },
       },
       select: { id: true },

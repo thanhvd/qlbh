@@ -11,7 +11,7 @@
 
 **Goals:** đúng bốn hành vi trong specs, không thêm thư viện.
 
-**Non-Goals:** sửa #12 (bỏ sót khách Sỉ); vuốt trên màn Thu nợ; chọn hình thức thu bằng cử chỉ vuốt.
+**Non-Goals:** vuốt trên màn Thu nợ; chọn hình thức thu bằng cử chỉ vuốt.
 
 ## Decisions
 

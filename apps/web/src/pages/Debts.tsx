@@ -26,12 +26,14 @@ import { itemsSummary } from './Orders';
 export function DebtsPage() {
   const qc = useQueryClient();
   const toast = useToast();
-  const [filter, setFilter] = useState<'owing' | 'all'>('owing');
+  const [showPaid, setShowPaid] = useState(false);
+  const [showNotDelivered, setShowNotDelivered] = useState(false);
+  const include = [showPaid && 'paid', showNotDelivered && 'notDelivered'].filter(Boolean).join(',');
   const [view, setView] = useState<'order' | 'customer'>('order');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [payMenu, setPayMenu] = useState<{ el: HTMLElement; ids: number[]; label: string } | null>(null);
-  const { data: rows = [], isLoading } = useQuery({ queryKey: ['debts', filter], queryFn: () => api<OrderView[]>(`/debts?filter=${filter}`) });
+  const { data: rows = [], isLoading } = useQuery({ queryKey: ['debts', include], queryFn: () => api<OrderView[]>(`/debts${include ? `?include=${include}` : ''}`) });
   const { data: sum } = useQuery({ queryKey: ['debts', 'summary'], queryFn: () => api<DebtSummary>('/debts/summary') });
 
   const shown = rows.filter((o) => !q || matches(`${o.customerName} ${o.locationCode ?? ''} ${o.room ?? ''} ${o.code}`, q));
@@ -106,10 +108,8 @@ export function DebtsPage() {
           <ToggleButton value="order">Theo đơn</ToggleButton>
           <ToggleButton value="customer">Theo khách</ToggleButton>
         </ToggleButtonGroup>
-        <ToggleButtonGroup size="small" exclusive value={filter} onChange={(_, v) => v && setFilter(v)}>
-          <ToggleButton value="owing">Còn nợ</ToggleButton>
-          <ToggleButton value="all">Cả đã thu / chưa giao</ToggleButton>
-        </ToggleButtonGroup>
+        <Chip label="Đã thu" color={showPaid ? 'primary' : 'default'} variant={showPaid ? 'filled' : 'outlined'} onClick={() => setShowPaid(!showPaid)} aria-pressed={showPaid} />
+        <Chip label="Chưa giao" color={showNotDelivered ? 'primary' : 'default'} variant={showNotDelivered ? 'filled' : 'outlined'} onClick={() => setShowNotDelivered(!showNotDelivered)} aria-pressed={showNotDelivered} />
         <TextField size="small" placeholder="Tìm khách/phòng/mã" value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: 160 }} />
         {selected.size > 0 && (
           <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => copyMessage([...selected])}>
@@ -118,7 +118,7 @@ export function DebtsPage() {
         )}
       </Stack>
 
-      {!isLoading && !shown.length && <Empty>Không còn ai nợ 🎉</Empty>}
+      {!isLoading && !shown.length && <Empty>{include || q ? 'Không có đơn nào' : 'Không còn ai nợ 🎉'}</Empty>}
 
       {view === 'order' && (
         <Stack spacing={1}>

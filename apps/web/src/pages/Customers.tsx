@@ -39,7 +39,6 @@ function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () 
       locationCode: rest.locationCode || null,
       room: rest.room || null,
       priceTier: rest.priceTier ?? 'retail',
-      defaultSlot: rest.defaultSlot ?? null,
       pickup: !!rest.pickup,
       note: rest.note || null,
       archived: !!rest.archived,
@@ -79,14 +78,7 @@ function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () 
               ))}
             </TextField>
             <TextField label="Phòng" value={f.room ?? ''} onChange={(e) => setF({ ...f, room: e.target.value })} sx={{ width: 110 }} />
-            <TextField select label="Ca hay dùng" value={f.defaultSlot ?? ''} onChange={(e) => setF({ ...f, defaultSlot: e.target.value === '' ? null : Number(e.target.value) })} sx={{ flex: 1 }}>
-              <MenuItem value="">—</MenuItem>
-              {config?.slots.map((s) => (
-                <MenuItem key={s.minutes} value={s.minutes}>
-                  {slotLabel(s.minutes)}
-                </MenuItem>
-              ))}
-            </TextField>
+            <TextField label="Ca hay dùng" value={f.defaultSlot == null ? '—' : slotLabel(f.defaultSlot)} helperText="Tính từ đơn" slotProps={{ input: { readOnly: true } }} sx={{ flex: 1 }} />
           </Stack>
           <Stack direction="row" spacing={1} alignItems="center">
             <TextField select label="Mức giá" value={f.priceTier ?? 'retail'} onChange={(e) => setF({ ...f, priceTier: e.target.value as CustomerView['priceTier'] })} sx={{ width: 120 }}>

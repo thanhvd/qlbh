@@ -75,7 +75,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 2 | Admin làm mọi thứ (giá, món, ship, người dùng, lãi, sửa/xoá đơn mọi ngày) | Đúng | `auth`, `config` | AuthGuard: admin luôn qua `@Roles`; xoá đơn chỉ admin (`orders.service.ts`) |
 | 2 | Nhập đơn: tạo/sửa đơn hôm nay + ngày mai, xem soạn hàng, đánh dấu đã thu | Khác | `orders`, `prep`, `debts` | Đúng phần tạo/sửa; khác: entry đổi trạng thái giao/thu mọi ngày (đã chốt trong README) |
 | 2 | Nhập đơn không xem giá vốn/lãi, không sửa bảng giá, không sửa đơn đã khoá | Đúng | `auth`, `catalog`, `orders` | `HideProfitInterceptor` xoá khoá profit/cost; giá `@Roles('admin')`; ngày chốt sổ chỉ admin sửa |
-| 2 | Người ship: xem tuyến của mình theo ngày, gọi/nhắn khách, đánh dấu Đã giao/Đã thu | Đúng | `dispatch`, `orders` | `/dispatch/:date/mine` (chỉ sau "Chốt & gửi"), nút tel:/sms: ở `MyRoute.tsx`; nút bấm thay vuốt |
+| 2 | Người ship: xem tuyến của mình theo ngày, gọi/nhắn khách, đánh dấu Đã giao/Đã thu | Đúng | `dispatch`, `orders` | `/dispatch/:date/mine` (chỉ sau "Chốt & gửi"), nút tel:/sms: ở `MyRoute.tsx`; nút bấm hoặc vuốt thẻ |
 | 2 | Người ship không xem đơn người khác, không xem lãi | Một phần | `auth`, `dispatch` | Tuyến lọc theo shipperId, lãi bị ẩn; nhưng ship đọc được GET /products, /config, /config/closed-days (#15), socket nhận mọi sự kiện (#16) |
 | 2 | Một người nhiều vai trò | Đúng | `auth` | `User.roles String[]`; seed Thành = admin + shipper |
 | 2 | Đăng nhập SĐT + PIN 4–6 số hoặc Google; phiên 30 ngày | Khác | `auth` | Chỉ SĐT + PIN, không Google (đã chốt trong README); cookie httpOnly 30 ngày |
@@ -91,7 +91,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 3 | Đơn nhiều món, tự tính thành tiền và lãi, điều chỉnh ± | Đúng | `orders` | `orderTotals` trong shared |
 | 3 | Màn Soạn hàng: tổng theo món, theo ca, danh sách giao theo khách | Đúng | `prep` | `Prep.tsx`; thứ tự người ship trong lượt lệch (#28) |
 | 3 | Xếp ship tự động đúng quy tắc hiện tại, kéo-thả sửa tay | Đúng | `dispatch` | `packages/shared/src/dispatch.ts`, kéo-thả HTML5 ở `Dispatch.tsx`, ghim 📌 |
-| 3 | Màn người ship: tuyến của tôi, đánh dấu đã giao/đã thu | Đúng | `dispatch` | `MyRoute.tsx`; dùng nút 44px, chưa có vuốt (README "Chưa làm") |
+| 3 | Màn người ship: tuyến của tôi, đánh dấu đã giao/đã thu | Đúng | `dispatch` | `MyRoute.tsx`; nút 44px hoặc vuốt thẻ |
 | 3 | Màn Thu nợ: đơn còn nợ, đếm lần nhắc, tick đã thu thì biến khỏi danh sách | Đúng | `debts` | `Debts.tsx`; lỗi #3 (thu lô không transaction), #4 (nhắc tính cả đơn đã thu) |
 | 3 | Báo cáo doanh thu & lãi theo ngày/tháng/món/khách; công nợ theo khách | Đúng | `reports` | Tính trong bộ nhớ (đã chốt trong README); #29 |
 | 3 | Nhập dữ liệu từ SỔ ĐƠN, BẢNG GIÁ, THU NỢ | Đúng | `import` | CSV → đọc thử → nhập → đối chiếu; lỗi #1, #2, #6–#10 |
@@ -141,7 +141,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 5 | Ghép món trùng: chuyển mọi dòng đơn sang món giữ lại | Đúng | `catalog` | `POST /products/merge`, một transaction; audit ghi ngoài transaction (README "Chưa làm") |
 | 5 | Nút "Đổi giá": giá mới, lãi mới, ngày áp dụng, cho phép ngày tương lai | Đúng | `catalog` | ProductDialog → `POST /products/:id/prices`; có thể chọn mức Lẻ/Sỉ |
 | 5 | Lịch sử giá dạng dòng thời gian | Đúng | `catalog` | Danh sách theo mức giá rồi ngày giảm dần, không vẽ dạng "25.000đ → 22.500đ"; admin xoá được từng mức |
-| 5 | Sửa giá về quá khứ: hỏi cập nhật lại N dòng đơn, mặc định không | Khác | `catalog` | Có hỏi kèm số dòng (`reprice-impact`), nhưng dùng `confirm()` nên nút mặc định là OK = cập nhật; bỏ sót khách Sỉ (#12) |
+| 5 | Sửa giá về quá khứ: hỏi cập nhật lại N dòng đơn, mặc định không | Đúng | `catalog` | Hộp thoại MUI ở Products.tsx, "Giữ giá cũ" focus sẵn (Enter/Esc/bấm ngoài = không cập nhật); giá Lẻ gồm cả khách Sỉ đang dùng giá Lẻ (#12 đã sửa) |
 | 5 | Nhiều mức giá Lẻ/Sỉ; khách gán mức mặc định; dòng đơn lấy giá theo mức khách | Đúng | `catalog`, `customers` | `Customer.priceTier`, `resolvePrice()` (thiếu Sỉ thì dùng Lẻ); sửa đơn đổi khách khác mức giữ giá cũ (#11) |
 | 5 | Số lượng thập phân cho món bán theo kg | Đúng | `catalog`, `orders` | `Product.allowDecimal`; server từ chối SL lẻ nếu món không cho; form bước 0,5 hoặc gõ số |
 | 5 | Đơn vị phụ (1 lạng = 0,1 kg), nhập "3 lạng" lưu 0,3 kg | Chưa làm | — | README "Chưa làm"; schema `Product` không có đơn vị phụ |
@@ -154,7 +154,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 |---|---|---|---|---|
 | 6.1 | Chọn ngày giao: mặc định ngày đang xem, nút Hôm nay / Ngày mai | Đúng | `orders` | `DateBar` trong `apps/web/src/components.tsx` dùng trong OrderForm |
 | 6.1 | Gõ tên, phòng hoặc SĐT ra gợi ý khách ("707" → "C Mi – H2/707") | Đúng | `customers` | Autocomplete OrderForm khớp không dấu trên tên, tên gọi khác, tòa, phòng, SĐT |
-| 6.1 | Chọn khách tự điền tòa, phòng, ca hay dùng | Một phần | `customers` | Điền tòa, phòng, "Tự lấy"; "ca hay dùng" là ca của đơn đầu tiên có ca, không cập nhật theo tần suất |
+| 6.1 | Chọn khách tự điền tòa, phòng, ca hay dùng | Đúng | `customers` | Điền tòa, phòng, "Tự lấy"; "ca hay dùng" = ca khách đặt nhiều nhất, tính lúc đọc (`mostUsedSlot`) |
 | 6.1 | Tạo khách mới ngay trong form (tên, tòa, phòng, SĐT tuỳ chọn) | Đúng | `orders` | `newCustomer` trong `POST /orders`, tạo cùng transaction |
 | 6.1 | Chọn ca bằng nút bấm, có "Chưa xếp ca" | Đúng | `orders` | Chip các ca đang dùng trong cấu hình + chip "Chưa xếp ca" (`slotMinutes = null`) |
 | 6.1 | Lưới nút món đang bán, +/−, ô tìm món, hiện đơn giá và thành tiền | Đúng | `orders` | Lưới gồm mọi món đang bán (thực đơn ngày là Giai đoạn 2); tổng đơn ở chân form |
@@ -163,7 +163,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 6.2 | Nhóm theo ca, trong ca sắp theo tòa → phòng | Đúng | `orders` | Orders.tsx; tòa sắp theo mã chữ cái, không theo thứ tự hiển thị của điểm giao |
 | 6.2 | Thẻ đơn: khách, tòa/phòng, món tóm tắt, tổng tiền, người ship, biểu tượng Đã giao/Đã thu | Đúng | `orders` | `OrderCard`; người ship hiện qua nhãn xếp ship (`dispatchLabel`) |
 | 6.2 | Lọc ca, tòa, người ship, chưa giao, chưa thu; tìm tên/phòng | Đúng | `orders` | Lọc trên máy trong Orders.tsx |
-| 6.2 | Vuốt để đánh dấu đã giao/đã thu | Chưa làm | — | README "Chưa làm"; hiện dùng nút bấm trên thẻ |
+| 6.2 | Vuốt để đánh dấu đã giao/đã thu | Đúng | `orders` | `OrderCard` (Sổ đơn, Tuyến của tôi): vuốt phải = Đã giao, trái = Đã thu TM, có Hoàn tác; nút bấm giữ nguyên |
 | 6.2 | Sửa, nhân bản sang ngày khác, huỷ (giữ lại, không tính doanh thu) | Đúng | `orders` | Menu thẻ đơn; nhân bản không chép điều chỉnh ±; admin còn xoá mềm được |
 | 6.2 | Thanh tổng: số đơn, doanh thu, số đơn chưa giao, tiền chưa thu | Đúng | `orders` | `GET /orders/summary`, bỏ đơn huỷ; admin thấy thêm lãi |
 | 6.3 | Mã đơn PTN-YYMMDD-NNNN tự cấp, đếm lại mỗi ngày giao | Chưa làm | — | `Order` trong schema chỉ có `id` tự tăng; không có trường mã đơn ở API hay web |
@@ -171,7 +171,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 6.3 | Mã hiện ở Sổ đơn, Soạn hàng, Xếp ship, Thu nợ, bill, nội dung CK; tìm theo mã | Chưa làm | — | Ô tìm chỉ khớp tên/tòa/phòng |
 | 6.3 | Chuyển dữ liệu cũ lấy mã ở cột R "Mã đơn" của SỔ ĐƠN | Chưa làm | `import` | Import không đọc cột "Mã đơn"; khoá chống trùng là `importKey` |
 | 6.4 | Thu nợ: mỗi dòng một đơn với ngày, khách, tòa, phòng, món, tiền, số ngày nợ, lần nhắc, ngày nhắc, ghi chú | Đúng | `debts` | Debts.tsx chế độ "Theo đơn"; ghi chú nợ sửa bằng `prompt()` |
-| 6.4 | Mặc định chỉ đơn Còn nợ; lọc xem thêm Đã thu / Chưa giao | Một phần | `debts` | Chỉ có một nút "Cả đã thu / chưa giao" gộp cả hai; đơn thu khi giao chưa từng nhắc không hiện |
+| 6.4 | Mặc định chỉ đơn Còn nợ; lọc xem thêm Đã thu / Chưa giao | Đúng | `debts` | Hai chip bật/tắt "Đã thu", "Chưa giao" (`GET /debts?include=paid,notDelivered`); Đã thu gồm cả đơn thu khi giao |
 | 6.4 | Thanh tóm tắt: tổng nợ, số đơn và số khách nợ, số đơn đã nhắc, nhắc ≥ 3 lần | Đúng | `debts` | `GET /debts/summary` |
 | 6.4 | "+1 lần nhắc" ghi ngày nhắc, lưu lịch sử, cho giảm khi bấm nhầm | Đúng | `debts` | `POST /debts/remind` delta ±1, bảng `DebtReminder`; không có ô chọn số lần; không kiểm tra đơn còn nợ (#4) |
 | 6.4 | Tick đã thu: ghi ngày thu, đơn biến khỏi danh sách, thông báo có Hoàn tác | Đúng | `debts` | `POST /debts/pay`; đơn biến mất sau khi tải lại query; lô thu không chạy trong transaction (#3) |

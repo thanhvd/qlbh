@@ -5,6 +5,7 @@ import {
   fold,
   formatVnd,
   matches,
+  mostUsedSlot,
   normalizeLocation,
   orderTotals,
   parseOrderMessage,
@@ -41,6 +42,16 @@ describe('time', () => {
     expect(parseSlot('abc')).toBeNull();
     expect(slotLabel(390)).toBe('6h30');
     expect(slotLabel(360)).toBe('6h');
+  });
+  it('ca hay dùng', () => {
+    // 1 đơn đầu ca 6h rồi 5 đơn 6h30 + 2 đơn 6h → 6h30
+    expect(mostUsedSlot([{ slotMinutes: 360, count: 3, lastDate: '2026-12-12' }, { slotMinutes: 390, count: 5, lastDate: '2026-12-10' }])).toBe(390);
+    // hoà 2–2 → ca có đơn gần nhất
+    expect(mostUsedSlot([{ slotMinutes: 360, count: 2, lastDate: '2026-12-10' }, { slotMinutes: 420, count: 2, lastDate: '2026-12-12' }])).toBe(420);
+    expect(mostUsedSlot([{ slotMinutes: 420, count: 2, lastDate: '2026-12-12' }, { slotMinutes: 360, count: 2, lastDate: '2026-12-10' }])).toBe(420);
+    // đơn huỷ đã bị lọc ở truy vấn; chỉ còn 1 đơn 6h
+    expect(mostUsedSlot([{ slotMinutes: 360, count: 1, lastDate: '2026-12-01' }])).toBe(360);
+    expect(mostUsedSlot([])).toBeNull();
   });
 });
 

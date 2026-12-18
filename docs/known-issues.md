@@ -27,7 +27,7 @@
 | # | Lỗi | File | Issue |
 |---|---|---|---|
 | 11 | **Sửa đơn sang khách khác bậc giá (Lẻ/Sỉ) vẫn giữ đơn giá cũ**. Trong `update`, map `keep` giữ đơn giá của các món đã có trong đơn khi ngày giao không đổi, kể cả khi đổi sang khách có bậc giá khác. | `apps/api/src/orders/orders.service.ts` | [#11](https://github.com/thanhvd/qlbh/issues/11) |
-| 12 | **Cập nhật lại giá Lẻ bỏ sót mọi khách Sỉ nếu món có giá Sỉ**. `affectedItems` bỏ qua toàn bộ khách Sỉ nếu món có bất kỳ giá Sỉ nào, kể cả ngày trước khi giá Sỉ đó bắt đầu. Đã được đánh dấu bằng comment `ponytail:`. | `apps/api/src/catalog/catalog.service.ts` | [#12](https://github.com/thanhvd/qlbh/issues/12) |
+| 12 | ~~**Cập nhật lại giá Lẻ bỏ sót mọi khách Sỉ nếu món có giá Sỉ**. `affectedItems` bỏ qua toàn bộ khách Sỉ nếu món có bất kỳ giá Sỉ nào, kể cả ngày trước khi giá Sỉ đó bắt đầu. Đã được đánh dấu bằng comment `ponytail:`.~~ _Đã sửa: giá Lẻ gồm cả dòng của khách Sỉ có ngày đơn trước giá Sỉ đầu tiên (test `apps/api/src/catalog/reprice.spec.ts`)_ | `apps/api/src/catalog/catalog.service.ts` | [#12](https://github.com/thanhvd/qlbh/issues/12) |
 | 13 | **Tham số :date của /config/closed-days không được kiểm tra định dạng**. `POST`/`DELETE /config/closed-days/:date` không kiểm tra `:date` theo định dạng YYYY-MM-DD. | `apps/api/src/config/config.controller.ts` | [#13](https://github.com/thanhvd/qlbh/issues/13) |
 
 ## Đăng nhập và phân quyền

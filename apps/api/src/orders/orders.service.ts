@@ -242,9 +242,6 @@ export class OrdersService {
           items: { create: items },
         },
       });
-      if (dto.slotMinutes != null && customer.defaultSlot == null) {
-        await tx.customer.update({ where: { id: customer.id }, data: { defaultSlot: dto.slotMinutes } });
-      }
       await this.audit.log(user.id, 'order', order.id, 'create', null, dto, tx);
       return order.id;
     });
@@ -378,10 +375,13 @@ export class OrdersService {
     };
   }
 
-  async debts(filter: 'owing' | 'all' = 'owing', customerId?: number) {
-    const where: Prisma.OrderWhereInput =
-      filter === 'owing' ? this.owingWhere() : { deliveryStatus: { not: 'cancelled' }, OR: [{ paid: false }, { paidVia: 'debt' }, { reminderCount: { gt: 0 } }] };
-    return this.views({ ...where, ...(customerId ? { customerId } : {}) }, [{ date: 'asc' }, { id: 'asc' }]);
+  /** Mặc định chỉ đơn Còn nợ; `include` thêm mọi đơn Đã thu và/hoặc Chưa giao. Đơn huỷ không bao giờ có. */
+  async debts(include: { paid?: boolean; notDelivered?: boolean } = {}, customerId?: number) {
+    const or: Prisma.OrderWhereInput[] = [this.owingWhere()];
+    if (include.paid) or.push({ paid: true });
+    if (include.notDelivered) or.push({ paid: false }); // chưa thu = Còn nợ ∪ Chưa giao
+    const where: Prisma.OrderWhereInput = { deliveryStatus: { not: 'cancelled' }, OR: or, ...(customerId ? { customerId } : {}) };
+    return this.views(where, [{ date: 'asc' }, { id: 'asc' }]);
   }
 
   async debtSummary(): Promise<DebtSummary> {

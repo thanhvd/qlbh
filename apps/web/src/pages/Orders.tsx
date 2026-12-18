@@ -26,7 +26,7 @@ import { DatePicker } from '@mui/x-date-pickers';
 import { addDays, compareRoom, DaySummary, formatVnd, matches, OrderView, slotLabel } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { PointerEvent, useMemo, useRef, useState } from 'react';
 import { api, errMsg, isAdmin, useDay, useMe } from '../api';
 import { DateBar, DEBT_BG, Empty, Stat, StatRow } from '../components';
 import { useConfig } from '../data';
@@ -81,10 +81,54 @@ export function OrderCard({
   const setStatus = usePayActions();
   const cancelled = o.deliveryStatus === 'cancelled';
   const dl = debtLabel(o);
+  const markDelivered = () => setStatus(o, { deliveryStatus: 'delivered' }, { deliveryStatus: 'pending' }, `Đã giao ${o.customerName}`);
+  const markPaidCash = () => setStatus(o, { paid: true, paymentMethod: 'cash' }, { paid: false }, `Đã thu ${formatVnd(o.total)}`);
+  // Vuốt ngang: phải = Đã giao, trái = Đã thu TM. Chỉ nhận khi |dx| > |dy| để không chặn cuộn dọc.
+  const [dx, setDx] = useState(0);
+  const drag = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const swiped = useRef(false);
+  const onPointerDown = (e: PointerEvent) => {
+    if (cancelled || e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, on: false };
+    swiped.current = false;
+  };
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const mx = e.clientX - d.x;
+    const my = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(my) > 10 && Math.abs(my) >= Math.abs(mx)) drag.current = null; // đang cuộn dọc
+      if (Math.abs(mx) <= 10 || Math.abs(mx) <= Math.abs(my)) return;
+      d.on = swiped.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    setDx(mx);
+  };
+  const onPointerEnd = (commit: boolean) => () => {
+    const on = drag.current?.on;
+    drag.current = null;
+    if (on && commit) {
+      if (dx >= 80 && o.deliveryStatus !== 'delivered') markDelivered();
+      else if (dx <= -80 && !o.paid) markPaidCash();
+    }
+    setDx(0);
+  };
   return (
     <Paper
       variant="outlined"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd(true)}
+      onPointerCancel={onPointerEnd(false)}
+      onClickCapture={(e) => {
+        if (swiped.current) e.stopPropagation(); // vuốt xong không mở form sửa
+        swiped.current = false;
+      }}
       sx={{
+        touchAction: 'pan-y',
+        transform: dx ? `translateX(${dx}px)` : undefined,
+        transition: dx ? 'none' : 'transform .15s',
         p: 1.25,
         bgcolor: cancelled ? '#fafafa' : DEBT_BG[o.debtColor],
         opacity: cancelled ? 0.6 : 1,
@@ -127,7 +171,7 @@ export function OrderCard({
                   onClick={() =>
                     o.deliveryStatus === 'delivered'
                       ? setStatus(o, { deliveryStatus: 'pending' }, { deliveryStatus: 'delivered' }, 'Đã bỏ đánh dấu giao')
-                      : setStatus(o, { deliveryStatus: 'delivered' }, { deliveryStatus: 'pending' }, `Đã giao ${o.customerName}`)
+                      : markDelivered()
                   }
                 >
                   <DeliveredIcon />
@@ -144,7 +188,7 @@ export function OrderCard({
                       ? setStatus(o, { paid: false }, { paid: true, paymentMethod: o.paymentMethod ?? 'cash' }, 'Đã bỏ đánh dấu thu')
                       : onPay
                         ? onPay(e.currentTarget)
-                        : setStatus(o, { paid: true, paymentMethod: 'cash' }, { paid: false }, `Đã thu ${formatVnd(o.total)}`)
+                        : markPaidCash()
                   }
                 >
                   <PaidIcon />

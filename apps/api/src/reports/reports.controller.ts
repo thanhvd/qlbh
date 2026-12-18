@@ -78,7 +78,7 @@ export class ReportsService {
       this.load(from, to),
       this.load(addDays(from, -len), addDays(from, -1)),
       this.prisma.order.groupBy({ by: ['customerId'], where: { deletedAt: null, deliveryStatus: { not: 'cancelled' } }, _max: { date: true } }),
-      this.orders.debts('owing'),
+      this.orders.debts(),
       this.prisma.shipper.findMany(),
     ]);
     const k = this.kpi(rows);
