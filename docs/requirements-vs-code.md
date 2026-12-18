@@ -252,7 +252,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 9 | Mặc định tháng hiện tại, chọn khoảng ngày bất kỳ | Đúng | `reports` | `defaultRange` ngày 1 tháng → hôm nay (giờ VN); DatePicker Từ/Đến + mốc nhanh Tháng này/Tháng trước/7 ngày/Hôm nay (`Reports.tsx`) |
 | 9 | Các số lãi chỉ admin thấy | Đúng | `reports` | Chặt hơn doc: cả `GET /reports` và 2 file xuất đều `@Roles('admin')`, vai trò khác không xem được báo cáo |
 | 9 | Thẻ KPI: doanh thu, lãi, % lãi, số đơn, đơn TB, số ngày bán, tiền chưa thu | Đúng | `reports` | `kpi()` trong `reports.controller.ts`; thêm thẻ "Đã thu" (TM/CK); "Chưa thu" chỉ tính đơn trong kỳ |
-| 9 | Mỗi thẻ so sánh với kỳ trước cùng độ dài | Một phần | `reports` | Kỳ trước tính đúng độ dài; màn hình chỉ hiện ▲/▼ cho doanh thu, lãi, số đơn, đơn TB — thiếu cho % lãi, số ngày bán, tiền chưa thu |
+| 9 | Mỗi thẻ so sánh với kỳ trước cùng độ dài | Đúng | `reports` | 7 thẻ (doanh thu, lãi, % lãi, số đơn, đơn TB, số ngày bán, chưa thu) đều có ▲/▼; % lãi so bằng điểm % (`compareToPrev`) — #38 |
 | 9 | Theo ngày: cột doanh thu + đường lãi; bảng số đơn, doanh thu, lãi | Đúng | `reports` | `DayChart` SVG + tab "Theo ngày" (thêm % lãi, tỉ trọng) |
 | 9 | Theo món: SL, doanh thu, lãi, % lãi, tỉ trọng; sắp theo lãi | Đúng | `reports` | `byProduct` sắp giảm dần theo lãi; doanh thu theo thành tiền dòng món |
 | 9 | Theo khách: số đơn, doanh thu, lần đặt gần nhất, nợ hiện tại | Đúng | `reports` | "Đặt gần nhất" tính cả đơn huỷ (issue #29) |
@@ -308,7 +308,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 11 | Máy chủ: SSH khoá, tắt root, ufw 80/443/SSH, fail2ban, tự cập nhật; CSDL không ra Internet | Đúng | — | Hướng dẫn tay ở `infra/server-setup.md`; postgres ở mạng `internal` |
 | 11 | pg_dump hằng đêm, giữ 30 bản, mã hoá, đẩy sang nơi thứ hai | Đúng | — | `infra/backup/backup.sh` (gpg AES256), rsync kéo về máy nhà |
 | 11 | Thử khôi phục mỗi tháng; khôi phục trong 1 giờ | Đúng | — | `infra/restore.sh` + `--test`; quy trình tháng trong server-setup.md (làm tay) |
-| 11 | Xuất toàn bộ dữ liệu ra Excel bất cứ lúc nào | Một phần | `reports` | Chỉ xuất sổ đơn, báo cáo, công nợ; không xuất khách, món, bảng giá |
+| 11 | Xuất toàn bộ dữ liệu ra Excel bất cứ lúc nào | Đúng | `reports` | Sổ đơn, báo cáo + công nợ, và "Danh mục Excel" `du-lieu_<ngày>.xlsx` (Khách hàng, Món, Bảng giá) — #38 |
 | 11 | Uptime Kuma mỗi phút; cảnh báo ổ đĩa > 80%, backup lỗi, chứng chỉ sắp hết hạn | Đúng | — | Compose có uptime-kuma; `check-disk.sh`, push từ backup; monitor cấu hình tay |
 | 11 | Log xoay vòng, giữ 14 ngày | Khác | — | Log container giới hạn 10MB × 14 file (theo dung lượng); journald 14 ngày |
 | 11 | Lịch sử mọi sửa/xoá đơn, giá, trạng thái thu, nhắc nợ | Đúng | `audit` | Có ghi, kể cả "Xếp lại", xoá tòa, giá cũ khi cập nhật lại giá, danh sách dòng đơn/đơn đã chuyển khi ghép món/khách |

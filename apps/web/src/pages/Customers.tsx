@@ -18,13 +18,13 @@ import {
   TextField,
 } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
-import { CustomerView, customerSearchText, matches, slotLabel, splitRoomLocation } from '@qlbh/shared';
+import { CUSTOMER_TYPES, CustomerView, customerSearchText, matches, slotLabel, splitRoomLocation } from '@qlbh/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errMsg, isAdmin, useMe } from '../api';
 import { useConfig, useCustomers } from '../data';
 
-const TYPES = { resident: 'Cư dân', company: 'Công ty', shop: 'Shop', other: 'Ngoài' };
+const TYPES = CUSTOMER_TYPES;
 
 function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () => void }) {
   const qc = useQueryClient();

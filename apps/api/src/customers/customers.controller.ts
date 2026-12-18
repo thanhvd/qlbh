@@ -95,6 +95,21 @@ async function cleanAddresses(prisma: PrismaService, list: AddressDto[], def: Ad
   return dedupe(def, out);
 }
 
+/** Ca hay dùng của từng khách, tính từ đơn chưa xoá, chưa huỷ, có ca. */
+export async function usualSlots(prisma: PrismaService, customerId?: number) {
+  const groups = await prisma.order.groupBy({
+    by: ['customerId', 'slotMinutes'],
+    where: { deletedAt: null, deliveryStatus: { not: 'cancelled' }, slotMinutes: { not: null }, ...(customerId ? { customerId } : {}) },
+    _count: { _all: true },
+    _max: { date: true },
+  });
+  const by = new Map<number, { slotMinutes: number; count: number; lastDate: string }[]>();
+  for (const g of groups) {
+    by.set(g.customerId, [...(by.get(g.customerId) ?? []), { slotMinutes: g.slotMinutes!, count: g._count._all, lastDate: isoDate(g._max.date)! }]);
+  }
+  return new Map([...by].map(([id, rows]) => [id, mostUsedSlot(rows)]));
+}
+
 const ADDRESSES = { addresses: { orderBy: { id: 'asc' as const } } };
 
 @ApiTags('customers')
@@ -116,24 +131,10 @@ export class CustomersController {
       orderBy: { name: 'asc' },
       include: ADDRESSES,
     });
-    const slots = await this.usualSlots();
+    const slots = await usualSlots(this.prisma);
     return rows.map((c) => customerView(c, slots.get(c.id) ?? null));
   }
 
-  /** Ca hay dùng của từng khách, tính từ đơn chưa xoá, chưa huỷ, có ca. */
-  private async usualSlots(customerId?: number) {
-    const groups = await this.prisma.order.groupBy({
-      by: ['customerId', 'slotMinutes'],
-      where: { deletedAt: null, deliveryStatus: { not: 'cancelled' }, slotMinutes: { not: null }, ...(customerId ? { customerId } : {}) },
-      _count: { _all: true },
-      _max: { date: true },
-    });
-    const by = new Map<number, { slotMinutes: number; count: number; lastDate: string }[]>();
-    for (const g of groups) {
-      by.set(g.customerId, [...(by.get(g.customerId) ?? []), { slotMinutes: g.slotMinutes!, count: g._count._all, lastDate: isoDate(g._max.date)! }]);
-    }
-    return new Map([...by].map(([id, rows]) => [id, mostUsedSlot(rows)]));
-  }
 
   @Post()
   async create(@Body() dto: CustomerDto, @CurrentUser() u: AuthUser) {
@@ -165,7 +166,7 @@ export class CustomersController {
     });
     await this.audit.log(u.id, 'customer', id, 'update', before, c);
     this.events.emit('config');
-    return customerView(c, (await this.usualSlots(id)).get(id) ?? null);
+    return customerView(c, (await usualSlots(this.prisma, id)).get(id) ?? null);
   }
 
   private async live(id: number) {

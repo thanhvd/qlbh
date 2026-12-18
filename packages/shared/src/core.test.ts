@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareToPrev,
   customerSearchText,
   debtColor,
   debtStatus,
@@ -144,5 +145,21 @@ describe('đơn vị phụ', () => {
     expect(toMainQty(3, 0.1)).toBe(0.3);
     expect(toMainQty(7, 0.1)).toBe(0.7); // 7 × 0,1 = 0,7000000000000001
     expect(toMainQty(1, 1 / 3)).toBe(0.333);
+  });
+});
+
+describe('so sánh kỳ trước', () => {
+  it('số ngày bán và tiền chưa thu', () => {
+    expect(compareToPrev(20, 16)).toBe('▲ 25% so với kỳ trước');
+    expect(compareToPrev(500000, 400000)).toBe('▲ 25% so với kỳ trước');
+    expect(compareToPrev(300000, 400000)).toBe('▼ 25% so với kỳ trước');
+  });
+  it('% lãi bằng điểm phần trăm', () => {
+    expect(compareToPrev(42.9, 40, 'points')).toBe('▲ 2,9 điểm % so với kỳ trước');
+    expect(compareToPrev(38.5, 40, 'points')).toBe('▼ 1,5 điểm % so với kỳ trước');
+  });
+  it('kỳ trước không có đơn → không so sánh', () => {
+    expect(compareToPrev(100000, 0)).toBe('');
+    expect(compareToPrev(42.9, 0, 'points')).toBe('');
   });
 });

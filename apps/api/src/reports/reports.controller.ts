@@ -2,6 +2,8 @@ import { Controller, Get, Injectable, Module, Query, Res, StreamableFile } from 
 import { ApiTags } from '@nestjs/swagger';
 import {
   addDays,
+  CUSTOMER_TYPES,
+  CustomerType,
   daysBetween,
   debtAgeBucket,
   formatDate,
@@ -13,6 +15,7 @@ import {
 import ExcelJS from 'exceljs';
 import type { Response } from 'express';
 import { Roles } from '../common/auth';
+import { usualSlots } from '../customers/customers.controller';
 import { isoDate, PrismaService, toDate } from '../common/prisma.service';
 import { OrdersModule } from '../orders/orders.controller';
 import { OrdersService } from '../orders/orders.service';
@@ -214,6 +217,76 @@ export class ReportsService {
     return wb;
   }
 
+  /** Danh mục khách, món, bảng giá (bỏ bản ghi đã xoá mềm); cột Bảng giá trùng sheet BẢNG GIÁ để nhập lại được. */
+  async dataWorkbook() {
+    const [customers, slots, products] = await Promise.all([
+      this.prisma.customer.findMany({ where: { deletedAt: null }, include: { addresses: { orderBy: { id: 'asc' } } }, orderBy: { name: 'asc' } }),
+      usualSlots(this.prisma),
+      this.prisma.product.findMany({
+        where: { deletedAt: null },
+        include: { prices: { where: { deletedAt: null }, orderBy: [{ tier: 'asc' }, { effectiveFrom: 'asc' }] } },
+        orderBy: [{ group: 'asc' }, { sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+    ]);
+    const tier = (t: string) => (t === 'wholesale' ? 'Sỉ' : 'Lẻ');
+    const wb = new ExcelJS.Workbook();
+    const sheet = (name: string, header: string[], rows: unknown[][]) => {
+      const ws = wb.addWorksheet(name);
+      ws.addRow(header);
+      ws.addRows(rows);
+      ws.getRow(1).font = { bold: true };
+      ws.views = [{ state: 'frozen', ySplit: 1 }];
+      return ws;
+    };
+    sheet(
+      'Khách hàng',
+      ['Tên', 'Tên gọi khác', 'SĐT', 'Loại', 'Tòa', 'Phòng', 'Địa chỉ khác', 'Mức giá', 'Ca hay dùng', 'Tự lấy', 'Ghi chú', 'Lưu trữ'],
+      customers.map((c) => {
+        const slot = slots.get(c.id);
+        return [
+          c.name,
+          c.aliases.join(', '),
+          c.phone ?? '',
+          CUSTOMER_TYPES[c.type as CustomerType] ?? c.type,
+          c.locationCode ?? '',
+          c.room ?? '',
+          c.addresses.map((a) => [a.locationCode, a.room].filter(Boolean).join(' ')).join(', '),
+          tier(c.priceTier),
+          slot == null ? '' : slotLabel(slot),
+          c.pickup,
+          c.note ?? '',
+          c.archived,
+        ];
+      }),
+    );
+    sheet(
+      'Món',
+      ['Tên món', 'Nhóm', 'ĐVT', 'Cho SL lẻ', 'Đơn vị phụ', 'Hệ số đơn vị phụ', 'Ngừng bán', 'Ghi chú'],
+      products.map((p) => [p.name, p.group, p.unit, p.allowDecimal, p.subUnit ?? '', p.subUnitFactor == null ? '' : Number(p.subUnitFactor), !p.active, p.note ?? '']),
+    );
+    const prices = sheet(
+      'Bảng giá',
+      ['Tên món', 'Nhóm', 'ĐVT', 'Giá bán (đ)', 'Lãi / ĐVT (đ)', 'Giá vốn (đ)', '% Lãi', 'Áp dụng từ ngày', 'Ngừng bán', 'Ghi chú', 'Mức giá'],
+      products.flatMap((p) =>
+        p.prices.map((x) => [
+          p.name,
+          p.group,
+          p.unit,
+          x.price,
+          x.profit,
+          x.price - x.profit,
+          x.price ? Math.round((x.profit / x.price) * 100) / 100 : '',
+          formatDate(isoDate(x.effectiveFrom)!),
+          !p.active,
+          p.note ?? '',
+          tier(x.tier),
+        ]),
+      ),
+    );
+    prices.getColumn(7).numFmt = '0%';
+    return wb;
+  }
+
   async reportWorkbook(from: string, to: string) {
     const r = await this.report(from, to);
     const wb = new ExcelJS.Workbook();
@@ -277,6 +350,12 @@ export class ReportsController {
   async exportReport(@Res({ passthrough: true }) res: Response, @Query('from') from?: string, @Query('to') to?: string) {
     const r = defaultRange(from, to);
     return sendXlsx(await this.svc.reportWorkbook(r.from, r.to), res, `bao-cao_${r.from}_${r.to}.xlsx`);
+  }
+
+  @Roles('admin')
+  @Get('export/data.xlsx')
+  async exportData(@Res({ passthrough: true }) res: Response) {
+    return sendXlsx(await this.svc.dataWorkbook(), res, `du-lieu_${todayVN()}.xlsx`);
   }
 }
 

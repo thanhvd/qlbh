@@ -48,6 +48,7 @@ export interface ProductDetail extends ProductView {
 }
 
 export type CustomerType = 'resident' | 'company' | 'shop' | 'other';
+export const CUSTOMER_TYPES: Record<CustomerType, string> = { resident: 'Cư dân', company: 'Công ty', shop: 'Shop', other: 'Ngoài' };
 
 export interface CustomerView {
   id: number;

@@ -2,7 +2,7 @@ import DownloadIcon from '@mui/icons-material/Download';
 import { Box, Button, Chip, Paper, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers';
-import { addDays, formatDate, formatVnd, ReportRow, ReportView, todayVN } from '@qlbh/shared';
+import { addDays, compareToPrev, formatDate, formatVnd, ReportRow, ReportView, todayVN } from '@qlbh/shared';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState } from 'react';
@@ -10,12 +10,6 @@ import { api } from '../api';
 import { Stat, StatRow } from '../components';
 
 const money = (v: number | null | undefined) => (v == null ? '' : formatVnd(v));
-
-function delta(cur: number, prev: number) {
-  if (!prev) return '';
-  const d = ((cur - prev) / Math.abs(prev)) * 100;
-  return `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(0)}% so với kỳ trước`;
-}
 
 /** Cột doanh thu + đường lãi theo ngày (SVG thuần). */
 function DayChart({ rows }: { rows: ReportRow[] }) {
@@ -119,17 +113,21 @@ export function ReportsPage() {
         <Button startIcon={<DownloadIcon />} href={`/api/reports/export/orders.xlsx?from=${range.from}&to=${range.to}`}>
           Sổ đơn Excel
         </Button>
+        <Button startIcon={<DownloadIcon />} href="/api/reports/export/data.xlsx">
+          Danh mục Excel
+        </Button>
       </Stack>
 
       {r && (
         <>
           <StatRow>
-            <Stat label="Doanh thu" value={formatVnd(r.kpi.revenue)} hint={delta(r.kpi.revenue, r.prevKpi.revenue)} />
-            {showProfit && <Stat label="Lãi" value={formatVnd(r.kpi.profit)} hint={[`${r.kpi.profitPct}%`, delta(r.kpi.profit, r.prevKpi.profit)].filter(Boolean).join(" · ")} />}
-            <Stat label="Số đơn" value={r.kpi.orders} hint={delta(r.kpi.orders, r.prevKpi.orders)} />
-            <Stat label="Giá trị đơn TB" value={formatVnd(r.kpi.avgOrder)} hint={delta(r.kpi.avgOrder, r.prevKpi.avgOrder)} />
-            <Stat label="Số ngày bán" value={r.kpi.days} />
-            <Stat label="Chưa thu (trong kỳ)" value={formatVnd(r.kpi.unpaid)} />
+            <Stat label="Doanh thu" value={formatVnd(r.kpi.revenue)} hint={compareToPrev(r.kpi.revenue, r.prevKpi.revenue)} />
+            {showProfit && <Stat label="Lãi" value={formatVnd(r.kpi.profit)} hint={compareToPrev(r.kpi.profit, r.prevKpi.profit)} />}
+            {showProfit && <Stat label="% lãi" value={`${String(r.kpi.profitPct).replace('.', ',')}%`} hint={compareToPrev(r.kpi.profitPct, r.prevKpi.profitPct, 'points')} />}
+            <Stat label="Số đơn" value={r.kpi.orders} hint={compareToPrev(r.kpi.orders, r.prevKpi.orders)} />
+            <Stat label="Giá trị đơn TB" value={formatVnd(r.kpi.avgOrder)} hint={compareToPrev(r.kpi.avgOrder, r.prevKpi.avgOrder)} />
+            <Stat label="Số ngày bán" value={r.kpi.days} hint={compareToPrev(r.kpi.days, r.prevKpi.days)} />
+            <Stat label="Chưa thu (trong kỳ)" value={formatVnd(r.kpi.unpaid)} hint={compareToPrev(r.kpi.unpaid, r.prevKpi.unpaid)} />
             <Stat label="Đã thu" value={formatVnd(r.paidByMethod.cash + r.paidByMethod.transfer + r.paidByMethod.unknown)} hint={`TM ${formatVnd(r.paidByMethod.cash)} · CK ${formatVnd(r.paidByMethod.transfer)}`} />
           </StatRow>
           <DayChart rows={r.byDay} />

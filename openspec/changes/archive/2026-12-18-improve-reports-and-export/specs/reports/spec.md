@@ -22,7 +22,7 @@ Hệ thống SHALL tính cùng bộ chỉ số cho kỳ trước liền kề có
 ## ADDED Requirements
 
 ### Requirement: Xuất Excel danh mục
-Chỉ admin SHALL tải được `GET /reports/export/data.xlsx`, trả file `du-lieu_<YYYY-MM-DD>.xlsx` (ngày hôm nay giờ Việt Nam) gồm 3 sheet "Khách hàng", "Món", "Bảng giá", gồm cả khách đã lưu trữ và món ngừng bán. Dòng tiêu đề MUST in đậm và cố định. Màn Báo cáo SHALL có nút "Danh mục Excel" để tải file này.
+Chỉ admin SHALL tải được `GET /reports/export/data.xlsx`, trả file `du-lieu_<YYYY-MM-DD>.xlsx` (ngày hôm nay giờ Việt Nam) gồm 3 sheet "Khách hàng", "Món", "Bảng giá", gồm cả khách đã lưu trữ và món ngừng bán; khách, món và mức giá đã xoá mềm (`deletedAt`) MUST bị bỏ. Dòng tiêu đề MUST in đậm và cố định. Màn Báo cáo SHALL có nút "Danh mục Excel" để tải file này.
 
 #### Scenario: Tải danh mục
 - **WHEN** admin bấm "Danh mục Excel" ngày 18/12/2026
@@ -34,9 +34,9 @@ Chỉ admin SHALL tải được `GET /reports/export/data.xlsx`, trả file `du
 
 ### Requirement: Cột của file danh mục
 File danh mục SHALL ghi tiền là số nguyên đồng, ngày dạng dd/mm/yyyy, ca dạng "6h30", và có các cột:
-- "Khách hàng": Tên, Tên gọi khác (ngăn bởi ", "), SĐT, Loại, Tòa, Phòng, Mức giá (Lẻ/Sỉ), Ca hay dùng, Tự lấy, Ghi chú, Lưu trữ.
-- "Món": Tên món, Nhóm, ĐVT, Cho SL lẻ, Ngừng bán, Ghi chú.
-- "Bảng giá": các cột của sheet BẢNG GIÁ (Tên món, Nhóm, ĐVT, Giá bán (đ), Lãi / ĐVT (đ), Giá vốn (đ), % Lãi, Áp dụng từ ngày, Ngừng bán, Ghi chú) thêm cột "Mức giá" (Lẻ/Sỉ); mỗi mức giá một dòng.
+- "Khách hàng": Tên, Tên gọi khác (ngăn bởi ", "), SĐT, Loại (Cư dân/Công ty/Shop/Ngoài), Tòa, Phòng, Địa chỉ khác ("<tòa> <phòng>" ngăn bởi ", "), Mức giá (Lẻ/Sỉ), Ca hay dùng (tính như danh sách khách), Tự lấy, Ghi chú, Lưu trữ.
+- "Món": Tên món, Nhóm, ĐVT, Cho SL lẻ, Đơn vị phụ, Hệ số đơn vị phụ, Ngừng bán, Ghi chú.
+- "Bảng giá": các cột của sheet BẢNG GIÁ (Tên món, Nhóm, ĐVT, Giá bán (đ), Lãi / ĐVT (đ), Giá vốn (đ), % Lãi, Áp dụng từ ngày, Ngừng bán, Ghi chú) thêm cột "Mức giá" (Lẻ/Sỉ); mỗi mức giá một dòng; Giá vốn = Giá bán − Lãi; % Lãi = Lãi / Giá bán làm tròn 2 chữ số thập phân, hiển thị dạng phần trăm.
 
 #### Scenario: Món có lịch sử giá
 - **WHEN** món "Cánh gà nướng" có giá Lẻ 25.000đ từ 01/10/2026 và 22.500đ (lãi 11.000đ) từ 19/11/2026

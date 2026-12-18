@@ -70,3 +70,14 @@ export function validatePrice(price: number, profit: number): { errors: string[]
   }
   return { errors, warnings };
 }
+
+/**
+ * Dòng so sánh với kỳ trước: `pct` → "▲ 25% so với kỳ trước" (phần trăm thay đổi, số nguyên);
+ * `points` → "▲ 2,9 điểm % so với kỳ trước" (hiệu hai tỉ lệ %, 1 chữ số thập phân). Kỳ trước bằng 0 → "".
+ */
+export function compareToPrev(cur: number, prev: number, mode: 'pct' | 'points' = 'pct'): string {
+  if (!prev) return '';
+  const d = mode === 'points' ? cur - prev : ((cur - prev) / Math.abs(prev)) * 100;
+  const x = mode === 'points' ? Math.abs(d).toFixed(1).replace('.', ',') : Math.abs(d).toFixed(0);
+  return `${d >= 0 ? '▲' : '▼'} ${x}${mode === 'points' ? ' điểm %' : '%'} so với kỳ trước`;
+}
