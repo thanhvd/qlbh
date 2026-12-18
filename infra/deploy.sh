@@ -24,6 +24,21 @@ docker network inspect proxy-net >/dev/null 2>&1 || {
   echo "Thiếu mạng docker 'proxy-net' (mạng của Nginx Proxy Manager). Xem infra/server-setup.md." >&2
   exit 1
 }
+# Caddy chỉ tin X-Forwarded-For từ container trên proxy-net (NPM), TRỪ gateway của mạng:
+# kết nối IPv6 qua docker-proxy tới NPM mang IP gateway, nếu tin nó thì client giả được IP.
+TRUSTED_PROXIES=$(docker network inspect proxy-net \
+  --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{"\n"}}{{end}}' \
+  | python3 -c 'import sys, ipaddress as ip
+out = []
+for line in sys.stdin:
+    if not line.split(): continue
+    net, gw = line.split()[0], ip.ip_address(line.split()[1])
+    n = ip.ip_network(net)
+    if n.version != 4: continue
+    out += [str(x) for x in sorted(n.address_exclude(ip.ip_network(f"{gw}/32")))]
+print(" ".join(out))')
+[[ -n $TRUSTED_PROXIES ]] || { echo "Không tính được dải tin cậy của proxy-net" >&2; exit 1; }
+export TRUSTED_PROXIES
 
 if [[ ${1:-} == rollback ]]; then
   for img in "${images[@]}"; do

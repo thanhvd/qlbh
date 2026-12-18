@@ -14,7 +14,7 @@ Internet --> Nginx Proxy Manager :443 (TLS Let's Encrypt, Websockets)
 
 - Stack `qlbh` **không publish cổng nào**. Chỉ `web` gắn vào `proxy-net`; `api` ở mạng `app`; `postgres`, `backup` ở mạng `db` (internal).
 - TLS, chuyển hướng HTTP→HTTPS do NPM lo. Caddy lo định tuyến, cache, header bảo mật (kể cả HSTS).
-- Caddy chỉ tin `X-Forwarded-For` từ dải `TRUSTED_PROXY_CIDR` (mạng `proxy-net`) và gửi sang API đúng một IP client → giới hạn đăng nhập sai theo IP đếm đúng IP người dùng.
+- Caddy chỉ tin `X-Forwarded-For` từ container trên `proxy-net` **trừ gateway của mạng** (kết nối IPv6 qua docker-proxy tới NPM mang IP gateway; tin nó thì client giả được IP) và gửi sang API đúng một IP client → giới hạn đăng nhập sai theo IP đếm đúng IP người dùng. Danh sách dải tin cậy (`TRUSTED_PROXIES`) do `deploy.sh` tự tính từ `docker network inspect proxy-net` mỗi lần chạy — vì vậy luôn chạy `up` qua `deploy.sh`.
 - Ngoài phạm vi repo: NPM (compose của user `ubuntu`), ufw, luật DOCKER-USER (cổng 81 chỉ mở cho IP tin cậy), cập nhật hệ điều hành.
 
 ## 1. Yêu cầu
@@ -33,8 +33,7 @@ git clone git@github.com:thanhvd/qlbh.git ~/qlbh-prod && cd ~/qlbh-prod
 cp infra/.env.example infra/.env && chmod 600 infra/.env
 sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" infra/.env
 sed -i "s|^BACKUP_PASSPHRASE=.*|BACKUP_PASSPHRASE=$(openssl rand -base64 32)|" infra/.env
-docker network inspect proxy-net --format '{{(index .IPAM.Config 0).Subnet}}'   # ghi vào TRUSTED_PROXY_CIDR
-nano infra/.env        # ADMIN_PHONE, ADMIN_PIN (4–6 số), TRUSTED_PROXY_CIDR
+nano infra/.env        # ADMIN_PHONE, ADMIN_PIN (4–6 số)
 ```
 
 Lưu `BACKUP_PASSPHRASE` vào trình quản lý mật khẩu — mất là không giải mã được backup.
@@ -106,5 +105,5 @@ Kiểm tra hằng tháng (~5 phút): chạy `--test` với bản mới nhất (`
 
 - Log: `docker compose -f infra/docker-compose.yml logs -f api` (tối đa 10 MB × 14 file mỗi container).
 - Postgres: `docker compose -f infra/docker-compose.yml exec postgres psql -U qlbh`.
-- Dải `proxy-net` đổi (mạng bị tạo lại): cập nhật `TRUSTED_PROXY_CIDR` rồi `./infra/deploy.sh`. Sai dải không làm app ngừng, chỉ làm mọi người dùng bị đếm chung IP của NPM.
+- Mạng `proxy-net` bị tạo lại (đổi dải): chạy lại `./infra/deploy.sh` để tính lại dải tin cậy. Sai dải không làm app ngừng, chỉ làm mọi người dùng bị đếm chung IP của NPM.
 - Gỡ: `docker compose -f infra/docker-compose.yml down` (giữ volume dữ liệu), xoá Proxy Host trong NPM.

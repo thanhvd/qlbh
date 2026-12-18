@@ -17,7 +17,7 @@ services:
     image: qlbh-web:latest
     restart: unless-stopped
     environment:
-      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-172.18.0.0/16}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?chạy qua ./infra/deploy.sh (tự tính từ mạng proxy-net)}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

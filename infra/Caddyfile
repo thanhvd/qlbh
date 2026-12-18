@@ -4,9 +4,10 @@
 {
 	auto_https off
 	servers {
-		# Chỉ tin X-Forwarded-For từ mạng của NPM; strict = đọc từ phải sang trái,
-		# lấy IP đầu tiên không tin cậy (IP mà NPM đã nối vào) → client không giả được.
-		trusted_proxies static {$TRUSTED_PROXY_CIDR:172.18.0.0/16}
+		# Chỉ tin X-Forwarded-For từ container trên proxy-net (NPM), trừ gateway của mạng —
+		# danh sách do deploy.sh tính. strict = đọc từ phải sang trái, lấy IP đầu tiên không
+		# tin cậy (IP mà NPM đã nối vào) → client không giả được.
+		trusted_proxies static {$TRUSTED_PROXIES}
 		trusted_proxies_strict
 	}
 }
