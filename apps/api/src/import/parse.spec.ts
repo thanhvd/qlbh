@@ -157,13 +157,13 @@ describe('mã đơn (cột "Mã đơn")', () => {
 });
 
 describe('sửa lỗi nhập', () => {
-  it('#6: SL không hợp lệ và không có điều chỉnh → bỏ dòng, không tạo đơn 0đ', () => {
+  it('#6: SL không hợp lệ → bỏ cả dòng (kể cả điều chỉnh), không tạo đơn 0đ', () => {
     const a = analyze({ orders: ['Ngày,Khách,Món,SL,Đơn giá,± Điều chỉnh', '20/11/2026,Lan,Cánh gà,,25,', '20/11/2026,Mai,Cánh gà,abc,25,10'].join('\n') });
-    expect(a.orders.map((o) => [o.name, o.items.length, o.adjustment])).toEqual([['Mai', 0, 10000]]);
-    expect(a.ledgerRows).toBe(1);
+    expect(a.orders).toEqual([]);
+    expect(a.ledgerRows).toBe(0);
     expect(a.warnings.map((w) => [w.row, w.message])).toEqual([
       [2, '"Cánh gà": số lượng "" không hợp lệ — bỏ qua dòng'],
-      [3, '"Cánh gà": số lượng "abc" không hợp lệ — bỏ dòng món, giữ điều chỉnh 10000đ'],
+      [3, '"Cánh gà": số lượng "abc" không hợp lệ — bỏ qua dòng'],
     ]);
   });
   it('#8: "Kiểu ngày" áp cả cho BẢNG GIÁ', () => {

@@ -87,12 +87,12 @@ Hệ thống SHALL đọc SỔ ĐƠN theo các cột Ngày, Ca, Khách/Khách h�
 - **WHEN** một dòng chỉ có món, SL và để trống ngày, khách, tòa, phòng
 - **THEN** món đó được thêm vào đơn của dòng ngay trên
 
-### Requirement: Dòng không có số lượng nhưng có điều chỉnh
-Hệ thống SHALL xử lý dòng SỔ ĐƠN không có món nhưng có điều chỉnh là dòng chỉ điều chỉnh: cộng điều chỉnh vào đơn và cộng Thành tiền/Lãi (hoặc chính điều chỉnh nếu ô trống) vào tổng sheet để đối chiếu. Dòng có món nhưng số lượng trống, không phải số hoặc ≤ 0 mà có điều chỉnh MUST bị bỏ phần dòng món, vẫn giữ điều chỉnh của dòng trong đơn, và sinh cảnh báo `"<món>": số lượng "<SL>" không hợp lệ — bỏ dòng món, giữ điều chỉnh <n>đ`. Dòng có món, số lượng không hợp lệ và không có điều chỉnh MUST bị bỏ qua cả dòng (không tạo đơn, không đếm vào số dòng sổ đơn) với cảnh báo `"<món>": số lượng "<SL>" không hợp lệ — bỏ qua dòng`. Dòng không có món và không có điều chỉnh MUST bị bỏ qua với cảnh báo.
+### Requirement: Dòng không có số lượng hợp lệ
+Hệ thống SHALL xử lý dòng SỔ ĐƠN không có món nhưng có điều chỉnh là dòng chỉ điều chỉnh: cộng điều chỉnh vào đơn và cộng Thành tiền/Lãi (hoặc chính điều chỉnh nếu ô trống) vào tổng sheet để đối chiếu. Dòng có món nhưng số lượng trống, không phải số hoặc ≤ 0 MUST bị bỏ qua cả dòng, kể cả điều chỉnh cùng dòng (không tạo đơn, không đếm vào số dòng sổ đơn, không cộng vào tổng sheet để đối chiếu) với cảnh báo `"<món>": số lượng "<SL>" không hợp lệ — bỏ qua dòng`. Dòng không có món và không có điều chỉnh MUST bị bỏ qua với cảnh báo.
 
 #### Scenario: SL trống, điều chỉnh +70.000đ
 - **WHEN** dòng "Cánh gà nướng" có SL trống và ± Điều chỉnh 70.000đ
-- **THEN** đơn không có dòng món đó, điều chỉnh của đơn tăng 70.000đ, và có cảnh báo số lượng không hợp lệ kèm "giữ điều chỉnh 70000đ"
+- **THEN** cả dòng bị bỏ qua (điều chỉnh 70.000đ không được cộng vào đơn) và có cảnh báo `"Cánh gà nướng": số lượng "" không hợp lệ — bỏ qua dòng`
 
 #### Scenario: SL trống, không có điều chỉnh
 - **WHEN** dòng duy nhất của khách "Lan" ngày 20/11 có món "Cánh gà", SL trống và ± Điều chỉnh trống

@@ -436,8 +436,8 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
     }
     prev = { date, ca, name, toa, phong };
     const qty = parseQty(cellOf(r, col.qty));
-    if (product && !adjustment && (qty == null || qty <= 0)) {
-      // Không có gì để nhập: bỏ cả dòng, không tạo đơn rỗng 0đ.
+    if (product && (qty == null || qty <= 0)) {
+      // SL không hợp lệ: bỏ cả dòng (kể cả điều chỉnh cùng dòng), không tạo đơn rỗng 0đ.
       warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ qua dòng` });
       continue;
     }
@@ -494,13 +494,7 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
       o.sheetProfit += round(profitIn ?? rowAdj);
       continue;
     }
-    if (qty == null || qty <= 0) {
-      // Bỏ dòng món nhưng vẫn giữ điều chỉnh của dòng (sheet vẫn cộng vào Thành tiền).
-      warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ dòng món, giữ điều chỉnh ${rowAdj}đ` });
-      o.sheetRevenue += round(amountIn ?? rowAdj);
-      o.sheetProfit += round(profitIn ?? rowAdj);
-      continue;
-    }
+    if (qty == null) continue; // đã lọc ở trên (có món mà SL không hợp lệ → bỏ dòng); dòng này chỉ để TS thu hẹp kiểu
     const unitPrice = round(money(r, col.unitPrice) ?? (amountIn != null ? amountIn / qty : 0));
     const unitProfit = round(money(r, col.unitProfit) ?? (profitIn != null ? profitIn / qty : 0));
     o.items.push({
