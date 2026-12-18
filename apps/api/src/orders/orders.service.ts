@@ -270,9 +270,10 @@ export class OrdersService {
     await this.prisma.$transaction(async (tx) => {
       const customerId = dto.customerId ?? before.customerId;
       const customer = await liveCustomer(tx, customerId);
-      const sameDate = isoDate(before.date) === dto.date;
+      // Giữ đơn giá đã chốt chỉ khi cùng ngày giao và cùng mức giá (đổi sang khách Lẻ↔Sỉ thì lấy lại giá theo mức mới).
+      const keepPrices = isoDate(before.date) === dto.date && before.customer.priceTier === customer.priceTier;
       const keep = new Map(
-        sameDate ? before.items.map((i) => [i.productId, { unitPrice: i.unitPrice, unitProfit: i.unitProfit }]) : [],
+        keepPrices ? before.items.map((i) => [i.productId, { unitPrice: i.unitPrice, unitProfit: i.unitProfit }]) : [],
       );
       const items = await this.buildItems(tx, dto.items, dto.date, customer.priceTier as PriceTier, keep);
       // Trường không gửi lên thì giữ giá trị cũ; gửi null là xoá.
@@ -307,7 +308,14 @@ export class OrdersService {
 
   /** Giao/huỷ/thu tiền: một nơi duy nhất ghi trạng thái thanh toán của đơn. */
   async setStatus(id: number, dto: StatusInput, user: AuthUser) {
-    const before = await this.prisma.order.findUnique({ where: { id }, include: { stops: { include: { plan: true } } } });
+    const date = await this.prisma.$transaction((tx) => this.applyStatus(tx, id, dto, user));
+    this.changed(date);
+    return this.one(id);
+  }
+
+  /** Ghi trạng thái một đơn trong transaction `tx`; trả ngày giao để phát realtime sau khi commit. */
+  private async applyStatus(tx: Prisma.TransactionClient, id: number, dto: StatusInput, user: AuthUser) {
+    const before = await tx.order.findUnique({ where: { id }, include: { stops: { include: { plan: true } } } });
     if (!before || before.deletedAt) throw new NotFoundException('Không tìm thấy đơn');
     if (!isAdmin(user) && !user.roles.includes('entry')) {
       // Người ship: chỉ đơn trong tuyến đã chốt của mình, chỉ giao/thu, không đụng đơn đã huỷ.
@@ -340,10 +348,9 @@ export class OrdersService {
       }
     }
     if (dto.debtNote !== undefined) data.debtNote = dto.debtNote;
-    const after = await this.prisma.order.update({ where: { id }, data });
-    await this.audit.log(user.id, 'order', id, 'status', pickStatus(before), pickStatus(after));
-    this.changed(isoDate(before.date)!);
-    return this.one(id);
+    const after = await tx.order.update({ where: { id }, data });
+    await this.audit.log(user.id, 'order', id, 'status', pickStatus(before), pickStatus(after), tx);
+    return isoDate(before.date)!;
   }
 
   async remove(id: number, user: AuthUser) {
@@ -410,8 +417,11 @@ export class OrdersService {
     const today = toDate(todayVN());
     await this.prisma.$transaction(async (tx) => {
       for (const id of orderIds) {
-        const o = await tx.order.findUniqueOrThrow({ where: { id, deletedAt: null } });
+        const o = await tx.order.findFirst({ where: { id, deletedAt: null } });
+        if (!o) throw new NotFoundException('Không tìm thấy đơn');
         if (delta > 0) {
+          // Chỉ nhắc đơn Còn nợ, cùng điều kiện với danh sách nợ (#4); bấm nhầm (-1) thì luôn cho bớt.
+          if (!(await tx.order.count({ where: { id, ...this.owingWhere() } }))) throw new BadRequestException(`Đơn ${o.code} không còn nợ, không nhắc được`);
           await tx.order.update({
             where: { id },
             data: { reminderCount: { increment: delta }, lastRemindedAt: today, version: { increment: 1 } },
@@ -442,18 +452,24 @@ export class OrdersService {
   }
 
   async pay(orderIds: number[], paid: boolean, method: 'cash' | 'transfer' | undefined, user: AuthUser) {
-    for (const id of orderIds) await this.setStatus(id, { paid, paymentMethod: method, paidVia: paid ? 'debt' : undefined }, user);
+    // Một transaction cho cả lô: một đơn lỗi thì không đơn nào bị ghi (#3).
+    const dates = await this.prisma.$transaction(async (tx) => {
+      const out: string[] = [];
+      for (const id of orderIds) out.push(await this.applyStatus(tx, id, { paid, paymentMethod: method, paidVia: paid ? 'debt' : undefined }, user));
+      return out;
+    });
+    for (const d of new Set(dates)) this.changed(d);
     return { ok: true };
   }
 
-  /** Tin đòi tiền, ví dụ "Chị X ơi, đơn ngày 18/11 và 20/11 tổng 185.000đ ạ"; tự +1 lần nhắc. */
+  /** Tin đòi tiền, ví dụ "Chị X ơi, đơn ngày 18/11 và 20/11 tổng 185.000đ ạ"; tự +1 lần nhắc. Chỉ gồm đơn Còn nợ trong các đơn đã chọn. */
   async debtMessage(orderIds: number[], user: AuthUser) {
     const orders = await this.prisma.order.findMany({
-      where: { id: { in: orderIds }, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
+      where: { id: { in: orderIds }, deletedAt: null, ...this.owingWhere() },
       include: { customer: true },
       orderBy: { date: 'asc' },
     });
-    if (!orders.length) throw new BadRequestException('Chưa chọn đơn');
+    if (!orders.length) throw new BadRequestException('Không có đơn còn nợ trong các đơn đã chọn');
     if (new Set(orders.map((o) => o.customerId)).size > 1) throw new BadRequestException('Chỉ chọn đơn của một khách cho mỗi tin nhắn');
     orderIds = orders.map((o) => o.id);
     const dates = [...new Set(orders.map((o) => formatDate(isoDate(o.date)!).slice(0, 5)))];

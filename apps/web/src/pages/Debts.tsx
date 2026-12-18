@@ -156,7 +156,7 @@ export function DebtsPage() {
                           </IconButton>
                         </span>
                       </Tooltip>
-                      <Chip size="small" label={`Nhắc ${o.reminderCount}`} onClick={() => remind([o.id], 1)} />
+                      <Chip size="small" label={`Nhắc ${o.reminderCount}`} disabled={o.debtStatus !== 'owing'} onClick={() => remind([o.id], 1)} />
                       <Button size="small" variant="contained" color="success" onClick={(e) => pickPay(e.currentTarget, [o.id], `${o.customerName} ${formatVnd(o.total)}`)} sx={{ ml: 0.5 }}>
                         Đã thu
                       </Button>

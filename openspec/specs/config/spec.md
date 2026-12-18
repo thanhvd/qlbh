@@ -104,7 +104,7 @@ Admin SHALL xem danh sách qua `GET /api/config/users` (chỉ `id`, `name`, `pho
 - **THEN** PIN và các phiên đang có của người đó được giữ nguyên
 
 ### Requirement: Chốt sổ ngày
-Hệ thống SHALL cho mọi người đã đăng nhập xem 60 ngày đã chốt gần nhất qua `GET /api/config/closed-days` (mới nhất trước). Admin SHALL chốt sổ qua `POST /api/config/closed-days/:date` (ghi người chốt, gọi lại không lỗi) và mở lại qua `DELETE /api/config/closed-days/:date`. Sau khi chốt, chỉ admin MUST được tạo/sửa đơn của ngày đó.
+Hệ thống SHALL cho mọi người đã đăng nhập xem 60 ngày đã chốt gần nhất qua `GET /api/config/closed-days` (mới nhất trước). Admin SHALL chốt sổ qua `POST /api/config/closed-days/:date` (ghi người chốt, gọi lại không lỗi) và mở lại qua `DELETE /api/config/closed-days/:date`. `:date` MUST là ngày có thật dạng `YYYY-MM-DD`, nếu không (ví dụ `2026-02-30`, `20261120`) trả lỗi 400 "Ngày không hợp lệ" và không ghi gì. Sau khi chốt, chỉ admin MUST được tạo/sửa đơn của ngày đó.
 
 #### Scenario: Chốt sổ
 - **WHEN** admin chốt ngày 2026-11-20
@@ -113,6 +113,10 @@ Hệ thống SHALL cho mọi người đã đăng nhập xem 60 ngày đã chố
 #### Scenario: Mở lại
 - **WHEN** admin gọi `DELETE /api/config/closed-days/2026-11-20`
 - **THEN** ngày đó không còn trong danh sách đã chốt
+
+#### Scenario: Ngày không có thật
+- **WHEN** admin gọi `POST /api/config/closed-days/2026-02-30`
+- **THEN** hệ thống trả lỗi 400 `Ngày không hợp lệ: "2026-02-30" (cần YYYY-MM-DD)` và không chốt ngày nào
 
 ### Requirement: Dữ liệu khởi tạo
 Script seed (`prisma/seed.ts`) SHALL tạo bằng upsert, không ghi đè dữ liệu đã có: tòa H1 (20′, Xa), H2 (10′, Xa), H31 (10′, Gần), H32 "Nhà" (5′, Gần), H4 (15′, Xa), CTY K (20′, Xa); ca 360, 375, 390, 420, 450, 480, 510, 540, 1110, 1140, 1170, 1200; tham số xếp ship mặc định; admin "Thành" với SĐT `ADMIN_PHONE` (mặc định `0900000000`), PIN `ADMIN_PIN` (mặc định `1234`), vai trò `admin` + `shipper`; người ship Thành (ưu tiên 1, gắn admin, không giới hạn giờ), Lâm (ưu tiên 2, trước 390 / từ 1170), Phượng (ưu tiên 3, từ 390), chỉ tạo khi chưa có người ship cùng tên.

@@ -6,7 +6,7 @@ Xác thực người dùng bằng số điện thoại + mã PIN với phiên l�
 ## Requirements
 
 ### Requirement: Đăng nhập bằng SĐT và PIN
-Hệ thống SHALL cho đăng nhập qua `POST /api/auth/login` (route công khai) với `phone` và `pin`. PIN MUST gồm 4–6 chữ số (sai định dạng → 400 "PIN gồm 4–6 số"). Số điện thoại SHALL được bỏ mọi ký tự không phải số trước khi tra cứu. Người dùng không tồn tại, đã bị tắt (`active = false`) hoặc PIN sai MUST nhận cùng lỗi 401 "Sai số điện thoại hoặc PIN". PIN được so với `pinHash` (bcrypt, cost 10).
+Hệ thống SHALL cho đăng nhập qua `POST /api/auth/login` (route công khai) với `phone` và `pin`. PIN MUST gồm 4–6 chữ số (sai định dạng → 400 "PIN gồm 4–6 số"). Số điện thoại SHALL được bỏ mọi ký tự không phải số trước khi tra cứu. Người dùng không tồn tại, đã bị tắt (`active = false`) hoặc PIN sai MUST nhận cùng lỗi 401 "Sai số điện thoại hoặc PIN". PIN được so với `pinHash` (bcrypt, cost 10). Khi không có PIN thật để so (SĐT không tồn tại, tài khoản tắt hoặc đang khoá), hệ thống MUST vẫn so PIN gửi lên với một hash bcrypt giả cùng cost 10, để thời gian trả lời tương đương PIN sai và không dò được SĐT qua độ trễ.
 
 #### Scenario: Đăng nhập đúng
 - **WHEN** người dùng đang hoạt động gửi đúng SĐT và PIN
@@ -21,8 +21,12 @@ Hệ thống SHALL cho đăng nhập qua `POST /api/auth/login` (route công kha
 - **WHEN** người dùng có `active = false` đăng nhập đúng PIN
 - **THEN** hệ thống trả 401 "Sai số điện thoại hoặc PIN"
 
+#### Scenario: SĐT không tồn tại
+- **WHEN** ai đó đăng nhập bằng SĐT không có trong hệ thống
+- **THEN** hệ thống chạy một lần bcrypt với hash giả rồi trả 401 "Sai số điện thoại hoặc PIN", tốn thời gian tương đương PIN sai
+
 ### Requirement: Khoá tài khoản khi sai PIN nhiều lần
-Mỗi lần sai PIN hệ thống SHALL tăng nguyên tử bộ đếm `failedLogins`. Khi bộ đếm chia hết cho 5, tài khoản MUST bị khoá trong `15 × (failedLogins / 5)` phút (15′, 30′, 45′…). Bộ đếm và thời điểm khoá chỉ được đặt lại khi đăng nhập đúng hoặc khi admin đặt PIN mới cho người dùng (mở khoá). Trong thời gian khoá, mọi lần đăng nhập MUST bị từ chối với cùng lỗi 401 "Sai số điện thoại hoặc PIN" như SĐT không tồn tại hay PIN sai (không để lộ SĐT có trong hệ thống), mà không kiểm tra PIN và không tăng bộ đếm.
+Mỗi lần sai PIN hệ thống SHALL tăng nguyên tử bộ đếm `failedLogins`. Khi bộ đếm chia hết cho 5, tài khoản MUST bị khoá trong `15 × (failedLogins / 5)` phút (15′, 30′, 45′…). Bộ đếm và thời điểm khoá chỉ được đặt lại khi đăng nhập đúng hoặc khi admin đặt PIN mới cho người dùng (mở khoá). Trong thời gian khoá, mọi lần đăng nhập MUST bị từ chối với cùng lỗi 401 "Sai số điện thoại hoặc PIN" như SĐT không tồn tại hay PIN sai (không để lộ SĐT có trong hệ thống), mà không kiểm tra PIN thật (chỉ so với hash giả để thời gian trả lời như PIN sai) và không tăng bộ đếm.
 
 #### Scenario: Sai lần thứ 5
 - **WHEN** người dùng nhập sai PIN lần thứ 5 liên tiếp

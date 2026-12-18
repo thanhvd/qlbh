@@ -43,7 +43,7 @@ Hệ thống SHALL tính thành tiền dòng = `round(SL × đơn giá)` và lã
 - **THEN** hệ thống trả lỗi 400 "Điều chỉnh ± cần ghi lý do"
 
 ### Requirement: Sửa đơn có kiểm tra phiên bản
-Sửa đơn (`PUT /orders/:id`, vai trò `admin`/`entry`) MUST gửi kèm `version` của đơn; thiếu thì trả lỗi 400, khác phiên bản hiện tại thì trả lỗi 409 "Đơn vừa được người khác sửa. Tải lại để xem bản mới nhất.". Mỗi lần sửa SHALL thay toàn bộ dòng món, tính lại tổng và tăng `version` thêm 1. Nếu ngày giao không đổi, món đã có trong đơn SHALL giữ đơn giá/lãi đã chốt, món mới thêm lấy giá hiệu lực; nếu đổi ngày giao, mọi dòng SHALL lấy lại giá hiệu lực của ngày mới. Trường không gửi lên SHALL giữ giá trị cũ; gửi `null` là xoá. Đơn đã xoá MUST trả lỗi 404.
+Sửa đơn (`PUT /orders/:id`, vai trò `admin`/`entry`) MUST gửi kèm `version` của đơn; thiếu thì trả lỗi 400, khác phiên bản hiện tại thì trả lỗi 409 "Đơn vừa được người khác sửa. Tải lại để xem bản mới nhất.". Mỗi lần sửa SHALL thay toàn bộ dòng món, tính lại tổng và tăng `version` thêm 1. Nếu ngày giao không đổi và mức giá (Lẻ/Sỉ) của khách sau khi sửa giống của khách trước khi sửa, món đã có trong đơn SHALL giữ đơn giá/lãi đã chốt, món mới thêm lấy giá hiệu lực; nếu đổi ngày giao hoặc đổi sang khách có mức giá khác, mọi dòng SHALL lấy lại giá hiệu lực của ngày giao theo mức giá của khách mới. Trường không gửi lên SHALL giữ giá trị cũ; gửi `null` là xoá. Đơn đã xoá MUST trả lỗi 404.
 
 #### Scenario: Hai người cùng sửa
 - **WHEN** hai người mở cùng đơn ở version 3, người thứ nhất lưu trước
@@ -52,6 +52,10 @@ Sửa đơn (`PUT /orders/:id`, vai trò `admin`/`entry`) MUST gửi kèm `versi
 #### Scenario: Giá đổi sau khi tạo đơn
 - **WHEN** món A trong đơn đã chốt 12.000đ, bảng giá sau đó đổi thành 14.000đ, người nhập sửa số lượng món A mà không đổi ngày
 - **THEN** dòng món A vẫn dùng đơn giá 12.000đ
+
+#### Scenario: Đổi sang khách khác mức giá
+- **WHEN** đơn của khách Lẻ có món A giá Lẻ 10.000đ được sửa sang khách Sỉ, món A có giá Sỉ 8.000đ
+- **THEN** dòng món A lấy đơn giá 8.000đ và lãi/ĐVT của giá Sỉ
 
 ### Requirement: Quyền tạo/sửa đơn theo ngày
 Admin SHALL được tạo/sửa đơn mọi ngày. Người dùng không phải admin MUST chỉ được tạo/sửa nội dung đơn khi ngày giao chưa chốt sổ VÀ là hôm nay hoặc ngày mai (theo giờ Asia/Ho_Chi_Minh); vi phạm trả lỗi 403 "Ngày đã chốt sổ, chỉ admin sửa được" hoặc "Chỉ được tạo/sửa đơn hôm nay và ngày mai". Khi sửa, điều kiện MUST đúng cho cả ngày giao cũ và ngày giao mới. Điều kiện này cũng áp dụng cho việc huỷ đơn và bỏ huỷ đơn.

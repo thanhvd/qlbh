@@ -21,6 +21,8 @@ const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
 export const hashPin = (pin: string) => hash(pin, 10);
 const BAD_LOGIN = 'Sai số điện thoại hoặc PIN';
+/** Hash bcrypt (cost 10) của một PIN không dùng: so với nó cho các nhánh không có PIN thật để tốn cùng thời gian như PIN sai. */
+export const DUMMY_PIN_HASH = '$2b$10$zk.BmZimZiROUQcTQ3dNN.J1VjygXT1R/cJZoW4r4DauZBMTmbwQW';
 
 // ponytail: bộ đếm trong RAM, mất khi restart; chuyển sang DB nếu chạy nhiều instance.
 const IP_MAX_FAILS = 20;
@@ -62,8 +64,11 @@ export class AuthController {
     };
     const phone = dto.phone.replace(/\D/g, '');
     const user = await this.prisma.user.findUnique({ where: { phone } });
-    if (!user || !user.active) throw fail();
-    if (user.lockedUntil && user.lockedUntil > new Date()) throw fail();
+    if (!user || !user.active || (user.lockedUntil && user.lockedUntil > new Date())) {
+      // Vẫn chạy một lần bcrypt để thời gian trả lời giống PIN sai → không dò được SĐT qua độ trễ.
+      await compare(dto.pin, DUMMY_PIN_HASH);
+      throw fail();
+    }
     if (!(await compare(dto.pin, user.pinHash))) {
       // Tăng nguyên tử (chống đoán song song); chỉ reset khi đăng nhập đúng.
       // Mỗi 5 lần sai khoá lâu dần: 15′, 30′, 45′… → đoán PIN 4 số mất hàng tháng.

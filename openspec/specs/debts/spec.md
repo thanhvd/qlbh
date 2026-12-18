@@ -58,7 +58,7 @@ Hệ thống SHALL trả tổng hợp công nợ (`GET /debts/summary`) trên c�
 - **THEN** tổng hợp là tổng còn nợ 100.000đ, 3 đơn, 2 khách, 1 đơn đã nhắc, 1 đơn nhắc từ 3 lần
 
 ### Requirement: Ghi lần nhắc nợ
-Hệ thống SHALL cho ghi nhắc nợ trên một hoặc nhiều đơn (`POST /debts/remind`, `delta` là `1` hoặc `-1`) trong một transaction, có audit. `delta = 1` SHALL tăng `reminderCount` thêm 1, đặt ngày nhắc gần nhất là hôm nay và lưu một bản ghi nhắc nợ. `delta = -1` (bấm nhầm) SHALL chỉ có tác dụng khi `reminderCount > 0`: giảm 1, xoá bản ghi nhắc gần nhất, và đặt ngày nhắc gần nhất theo bản ghi nhắc còn lại mới nhất, hoặc bỏ trống nếu số lần nhắc về 0.
+Hệ thống SHALL cho ghi nhắc nợ trên một hoặc nhiều đơn (`POST /debts/remind`, `delta` là `1` hoặc `-1`) trong một transaction, có audit. `delta = 1` SHALL tăng `reminderCount` thêm 1, đặt ngày nhắc gần nhất là hôm nay và lưu một bản ghi nhắc nợ. `delta = 1` MUST chỉ áp cho đơn Còn nợ (cùng điều kiện với danh sách nợ mặc định); có đơn không còn nợ trong lô thì trả lỗi 400 "Đơn `<mã đơn>` không còn nợ, không nhắc được" và không đơn nào trong lô được ghi. Giao diện SHALL vô hiệu nút "Nhắc" trên đơn không Còn nợ. `delta = -1` (bấm nhầm) SHALL chỉ có tác dụng khi `reminderCount > 0`: giảm 1, xoá bản ghi nhắc gần nhất, và đặt ngày nhắc gần nhất theo bản ghi nhắc còn lại mới nhất, hoặc bỏ trống nếu số lần nhắc về 0.
 
 #### Scenario: Bấm nhầm nhắc
 - **WHEN** đơn đã nhắc 1 lần và người dùng gửi `delta = -1`
@@ -68,19 +68,27 @@ Hệ thống SHALL cho ghi nhắc nợ trên một hoặc nhiều đơn (`POST /
 - **WHEN** đơn có `reminderCount = 0` và người dùng gửi `delta = -1`
 - **THEN** số lần nhắc giữ nguyên 0
 
+#### Scenario: Nhắc đơn đã thu
+- **WHEN** người dùng gửi `delta = 1` cho một đơn Còn nợ và một đơn đã thu
+- **THEN** hệ thống trả lỗi 400 "Đơn `<mã đơn đã thu>` không còn nợ, không nhắc được" và số lần nhắc của cả hai đơn giữ nguyên
+
 ### Requirement: Tin đòi tiền
-Hệ thống SHALL tạo tin đòi tiền (`POST /debts/message`) cho các đơn được chọn còn tồn tại và chưa huỷ, có dạng "`<tên khách>` ơi, đơn ngày `<dd/mm>[, dd/mm…] và <dd/mm>` tổng `<tổng tiền>`đ ạ" với các ngày không trùng, sắp tăng dần và tổng tiền định dạng `14.000đ`. Các đơn MUST thuộc cùng một khách, nếu không trả lỗi "Chỉ chọn đơn của một khách cho mỗi tin nhắn"; không có đơn hợp lệ trả lỗi "Chưa chọn đơn". Mỗi lần tạo tin SHALL tự ghi +1 lần nhắc (kênh `copy`, lưu nội dung tin) cho từng đơn. Giao diện SHALL chép tin vào clipboard.
+Hệ thống SHALL tạo tin đòi tiền (`POST /debts/message`) chỉ gồm các đơn Còn nợ (chưa xoá, cùng điều kiện với danh sách nợ mặc định) trong các đơn được chọn; đơn Đã thu, Chưa giao hoặc đã huỷ được chọn kèm SHALL bị bỏ qua, không vào tin, không cộng vào tổng và không được +1 lần nhắc. Tin có dạng "`<tên khách>` ơi, đơn ngày `<dd/mm>[, dd/mm…] và <dd/mm>` tổng `<tổng tiền>`đ ạ" với các ngày không trùng, sắp tăng dần và tổng tiền định dạng `14.000đ`. Các đơn MUST thuộc cùng một khách, nếu không trả lỗi "Chỉ chọn đơn của một khách cho mỗi tin nhắn"; không có đơn Còn nợ nào trong các đơn được chọn trả lỗi 400 "Không có đơn còn nợ trong các đơn đã chọn". Mỗi lần tạo tin SHALL tự ghi +1 lần nhắc (kênh `copy`, lưu nội dung tin) cho từng đơn. Giao diện SHALL chép tin vào clipboard.
 
 #### Scenario: Tin cho hai đơn
 - **WHEN** chọn hai đơn của "Chị X" ngày 18/11 (85.000đ) và 20/11 (100.000đ)
 - **THEN** tin là "Chị X ơi, đơn ngày 18/11 và 20/11 tổng 185.000đ ạ" và mỗi đơn được +1 lần nhắc
+
+#### Scenario: Chọn kèm đơn đã thu và đơn chưa giao
+- **WHEN** chọn đơn Còn nợ 02/12 (10.000đ), đơn đã thu 03/12 và đơn Chưa giao 04/12 của "Chị X"
+- **THEN** tin là "Chị X ơi, đơn ngày 02/12 tổng 10.000đ ạ", chỉ đơn 02/12 được +1 lần nhắc
 
 #### Scenario: Chọn đơn của hai khách
 - **WHEN** các đơn được chọn thuộc hai khách khác nhau
 - **THEN** hệ thống trả lỗi 400 "Chỉ chọn đơn của một khách cho mỗi tin nhắn"
 
 ### Requirement: Thu nợ
-Hệ thống SHALL cho đánh dấu đã thu nợ cho một hoặc nhiều đơn (`POST /debts/pay` với `paid = true`, hình thức `cash`/`transfer` tuỳ chọn): mỗi đơn được ghi đã thu, ngày thu hôm nay, nguồn thu `debt` và hình thức là giá trị gửi lên hoặc giá trị cũ hoặc `cash`. `paid = false` SHALL hoàn tác: bỏ đã thu, xoá ngày thu, hình thức và nguồn thu. Màn hình Thu nợ SHALL có nút "Đã thu" cho từng đơn, "Thu hết" cho mọi đơn còn nợ của một khách, và thông báo kèm nút "Hoàn tác". Nút "Đã thu" và "Thu hết" SHALL cho chọn hình thức Tiền mặt hoặc Chuyển khoản. Đơn đã thu qua thu nợ SHALL hiện nhãn "✔ Thu nợ".
+Hệ thống SHALL cho đánh dấu đã thu nợ cho một hoặc nhiều đơn (`POST /debts/pay` với `paid = true`, hình thức `cash`/`transfer` tuỳ chọn): mỗi đơn được ghi đã thu, ngày thu hôm nay, nguồn thu `debt` và hình thức là giá trị gửi lên hoặc giá trị cũ hoặc `cash`. `paid = false` SHALL hoàn tác: bỏ đã thu, xoá ngày thu, hình thức và nguồn thu. Cả lô MUST chạy trong một transaction (mỗi đơn có audit): một đơn lỗi (ví dụ không tồn tại) thì không đơn nào trong lô bị ghi. Màn hình Thu nợ SHALL có nút "Đã thu" cho từng đơn, "Thu hết" cho mọi đơn còn nợ của một khách, và thông báo kèm nút "Hoàn tác". Nút "Đã thu" và "Thu hết" SHALL cho chọn hình thức Tiền mặt hoặc Chuyển khoản. Đơn đã thu qua thu nợ SHALL hiện nhãn "✔ Thu nợ".
 
 #### Scenario: Thu hết một khách
 - **WHEN** người dùng bấm "Thu hết" cho khách có 2 đơn còn nợ
@@ -89,6 +97,10 @@ Hệ thống SHALL cho đánh dấu đã thu nợ cho một hoặc nhiều đơn
 #### Scenario: Hoàn tác thu
 - **WHEN** người dùng bấm "Hoàn tác" ngay sau khi thu
 - **THEN** các đơn trở lại chưa thu và lại Còn nợ
+
+#### Scenario: Một đơn trong lô lỗi
+- **WHEN** người dùng thu nợ một lô gồm một đơn Còn nợ và một mã đơn không tồn tại
+- **THEN** hệ thống trả lỗi 404 "Không tìm thấy đơn" và đơn Còn nợ vẫn chưa thu
 
 #### Scenario: Thu bằng chuyển khoản
 - **WHEN** người dùng chọn "Đã thu" → Chuyển khoản cho một đơn còn nợ
