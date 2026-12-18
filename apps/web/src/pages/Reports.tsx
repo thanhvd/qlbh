@@ -1,5 +1,5 @@
 import DownloadIcon from '@mui/icons-material/Download';
-import { Box, Button, Chip, Paper, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Button, Chip, Paper, Stack, Tab, Tabs, Typography, useTheme } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers';
 import { addDays, compareToPrev, formatDate, formatVnd, ReportRow, ReportView, todayVN } from '@qlbh/shared';
@@ -13,6 +13,7 @@ const money = (v: number | null | undefined) => (v == null ? '' : formatVnd(v));
 
 /** Cột doanh thu + đường lãi theo ngày (SVG thuần). */
 function DayChart({ rows }: { rows: ReportRow[] }) {
+  const { palette } = useTheme();
   if (!rows.length) return null;
   const w = rows.length * 28;
   const h = 160;
@@ -25,7 +26,7 @@ function DayChart({ rows }: { rows: ReportRow[] }) {
       <svg width={w} height={h} role="img" aria-label="Doanh thu và lãi theo ngày">
         {rows.map((r, i) => (
           <g key={r.key}>
-            <rect x={i * bw + 3} y={y(r.revenue)} width={bw - 6} height={h - 20 - y(r.revenue)} fill="#90a4ae">
+            <rect x={i * bw + 3} y={y(r.revenue)} width={bw - 6} height={h - 20 - y(r.revenue)} fill={palette.secondary.main}>
               <title>{`${r.label}: ${formatVnd(r.revenue)}${r.profit != null ? ` · lãi ${formatVnd(r.profit)}` : ''}`}</title>
             </rect>
             <text x={i * bw + bw / 2} y={h - 5} fontSize="10" textAnchor="middle" fill="#666">
@@ -33,10 +34,10 @@ function DayChart({ rows }: { rows: ReportRow[] }) {
             </text>
           </g>
         ))}
-        {rows.some((r) => r.profit != null) && <polyline points={line} fill="none" stroke="#00897b" strokeWidth="2" />}
+        {rows.some((r) => r.profit != null) && <polyline points={line} fill="none" stroke={palette.primary.main} strokeWidth="2" />}
       </svg>
       <Typography variant="caption" color="text.secondary">
-        Cột: doanh thu · Đường xanh: lãi
+        Cột cam: doanh thu · Đường đỏ: lãi
       </Typography>
     </Box>
   );

@@ -113,11 +113,11 @@ export function App() {
 
   const menu = (
     <Box sx={{ width: 250 }} role="navigation">
-      <Toolbar>
-        <Typography variant="subtitle1" fontWeight={700}>
-          Đơn Phượng Tiểu Nhị
-        </Typography>
-      </Toolbar>
+      {/* Desktop: AppBar đè lên đầu Drawer, chừa chỗ để logo không bị che. */}
+      {desktop && <Toolbar variant="dense" />}
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 1 }}>
+        <Box component="img" src="/logo.png" alt="Phượng Tiểu Nhị" sx={{ width: 120, height: 120 }} />
+      </Box>
       <List>
         {items.map((n) => (
           <ListItemButton
@@ -151,7 +151,8 @@ export function App() {
               <MenuIcon />
             </IconButton>
           )}
-          <Typography variant="h6" sx={{ flex: 1, fontSize: 18 }} noWrap>
+          <Box component="img" src="/mascot.png" alt="" sx={{ width: 32, height: 32, borderRadius: '50%', mr: 1 }} />
+          <Typography variant="h6" sx={{ flex: 1, fontSize: 18, fontWeight: 700 }} noWrap>
             {current?.label ?? 'Đơn Phượng Tiểu Nhị'}
           </Typography>
           <Typography variant="body2">{me.name}</Typography>

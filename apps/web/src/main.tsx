@@ -18,9 +18,26 @@ import { ToastProvider } from './toast';
 
 const theme = createTheme(
   {
-    palette: { primary: { main: '#37474f' }, secondary: { main: '#00897b' }, background: { default: '#f5f5f5' } },
+    // Màu đo từ logo shop (xem openspec rebrand-ptn-theme). Màu nghiệp vụ success/warning/error giữ mặc định MUI.
+    palette: {
+      primary: { main: '#9F0503', light: '#E11D19' },
+      secondary: { main: '#F78708' },
+      background: { default: '#FBF4E8', paper: '#FFFFFF' },
+    },
     shape: { borderRadius: 10 },
     components: {
+      // AppBar nền trắng, chữ đỏ: đỏ đặc dễ đọc nhầm thành báo lỗi/nợ; trắng + bóng để tách khỏi thân kem.
+      MuiAppBar: {
+        defaultProps: { elevation: 0 },
+        styleOverrides: {
+          root: ({ theme }) => ({
+            backgroundColor: theme.palette.background.paper,
+            color: theme.palette.primary.main,
+            borderBottom: `1px solid ${theme.palette.divider}`,
+            boxShadow: '0 1px 4px rgba(0, 0, 0, 0.08)',
+          }),
+        },
+      },
       // Nút bấm ≥ 44px cho thao tác một tay.
       MuiButton: { styleOverrides: { root: { minHeight: 44, textTransform: 'none' } } },
       MuiIconButton: { styleOverrides: { root: { minWidth: 44, minHeight: 44 } } },

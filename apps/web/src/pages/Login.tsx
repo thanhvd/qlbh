@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Paper, Stack, TextField } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { api, errMsg } from '../api';
@@ -29,9 +29,7 @@ export function LoginPage() {
     <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 2 }}>
       <Paper component="form" onSubmit={submit} sx={{ p: 3, width: '100%', maxWidth: 360 }}>
         <Stack spacing={2}>
-          <Typography variant="h6" textAlign="center">
-            Đơn Phượng Tiểu Nhị
-          </Typography>
+          <Box component="img" src="/logo.png" alt="Phượng Tiểu Nhị" sx={{ width: 160, height: 160, alignSelf: 'center' }} />
           <TextField label="Số điện thoại" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="username" required />
           <TextField
             label="Mã PIN"
