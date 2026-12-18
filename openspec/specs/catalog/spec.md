@@ -107,7 +107,7 @@ Hệ thống SHALL cho admin xoá một mức giá (`DELETE /products/prices/:pr
 - **THEN** mức giá mới được lưu, không báo "Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng"
 
 ### Requirement: Ghép món
-Hệ thống SHALL cho admin ghép hai món khác nhau (`POST /products/merge` với `keepId`, `mergeId`) trong một transaction: mọi dòng đơn của món bị ghép chuyển sang món giữ lại; mỗi mức giá của món bị ghép chuyển sang món giữ lại, trừ khi món giữ lại đã có mức giá cùng loại cùng ngày áp dụng thì mức giá đó bị xoá mềm và ở lại với món bị ghép; dữ liệu soạn hàng của món bị ghép bị xoá; công thức của món bị ghép chuyển sang món giữ lại nếu món giữ lại chưa có công thức, ngược lại công thức của món bị ghép bị xoá; rồi món bị ghép bị xoá mềm (giữ trong DB, không hiện trong `GET /products` kể cả khi có `all=1`; `GET /products/:id`, `PATCH /products/:id` và thêm giá cho món đó trả 404; không chọn được khi nhập đơn; không được dùng để khớp món khi nhập Google Sheet; không ghép lại được). Hệ thống MUST từ chối khi hai id trùng nhau, và trả 404 khi một trong hai món đã bị xoá mềm.
+Hệ thống SHALL cho admin ghép hai món khác nhau (`POST /products/merge` với `keepId`, `mergeId`) trong một transaction: mọi dòng đơn của món bị ghép chuyển sang món giữ lại; mỗi mức giá của món bị ghép chuyển sang món giữ lại, trừ khi món giữ lại đã có mức giá cùng loại cùng ngày áp dụng thì mức giá đó bị xoá mềm và ở lại với món bị ghép; dữ liệu soạn hàng của món bị ghép bị xoá; công thức của món bị ghép chuyển sang món giữ lại nếu món giữ lại chưa có công thức, ngược lại công thức của món bị ghép bị xoá; mọi phiếu kho (kể cả đã xoá mềm) của món bị ghép chuyển sang món giữ lại; rồi món bị ghép bị xoá mềm (giữ trong DB, không hiện trong `GET /products` kể cả khi có `all=1`; `GET /products/:id`, `PATCH /products/:id` và thêm giá cho món đó trả 404; không chọn được khi nhập đơn; không được dùng để khớp món khi nhập Google Sheet; không ghép lại được). Hệ thống MUST từ chối khi hai id trùng nhau, và trả 404 khi một trong hai món đã bị xoá mềm.
 
 #### Scenario: Ghép hai món trùng ngày giá
 - **WHEN** admin ghép món B vào món A, cả hai đều có giá Lẻ áp dụng 01/11
@@ -136,6 +136,10 @@ Hệ thống SHALL cho admin ghép hai món khác nhau (`POST /products/merge` v
 #### Scenario: Cả hai món đều có công thức
 - **WHEN** admin ghép món B vào món A và cả hai đều có công thức
 - **THEN** món A giữ công thức của mình và công thức của B bị xoá
+
+#### Scenario: Ghép món có tồn kho
+- **WHEN** món B có lô 10 hộp, món A có lô 5 hộp và admin ghép B vào A
+- **THEN** món A có cả hai lô, tồn 15 hộp, và màn Kho không còn dòng món B
 
 ### Requirement: Ẩn lãi và giá vốn với người không phải admin
 Hệ thống MUST xoá khỏi mọi response API gửi cho người dùng không có vai trò `admin` các khoá có chứa `profit` hoặc `cost` (không phân biệt hoa thường), ví dụ `profit`, `unitProfit`, `wholesaleProfit`, `profitPct`. File tải về (stream) không bị lọc.

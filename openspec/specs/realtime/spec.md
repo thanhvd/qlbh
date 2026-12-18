@@ -21,7 +21,7 @@ Hệ thống SHALL mở cổng socket.io tại đường dẫn `/socket.io`. Khi
 - **THEN** trong vòng 60 giây server ngắt kết nối đó và nó không nhận thêm sự kiện `changed`
 
 ### Requirement: Sự kiện changed
-Hệ thống SHALL phát sự kiện `changed` tới mọi client đang kết nối với payload `{ topic, date }`, trong đó `topic` thuộc `orders`, `debts`, `dispatch`, `catalog`, `config` và `date` là ngày bị ảnh hưởng (YYYY-MM-DD) hoặc `null`. Payload MUST NOT chứa dữ liệu nghiệp vụ.
+Hệ thống SHALL phát sự kiện `changed` tới mọi client đang kết nối với payload `{ topic, date }`, trong đó `topic` thuộc `orders`, `debts`, `dispatch`, `catalog`, `config`, `inventory` và `date` là ngày bị ảnh hưởng (YYYY-MM-DD) hoặc `null`. Payload MUST NOT chứa dữ liệu nghiệp vụ.
 
 #### Scenario: Payload không có ngày
 - **WHEN** một thay đổi không gắn với ngày cụ thể được phát
@@ -33,7 +33,8 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 - `debts` + `orders` (không ngày) khi tăng/giảm số lần nhắc nợ hoặc tạo tin đòi tiền;
 - `orders` (kèm ngày) khi tick soạn hàng, chốt sổ hoặc mở lại ngày;
 - `dispatch` + `orders` (kèm ngày) khi xếp ship hoặc kéo-thả; `dispatch` (kèm ngày) khi bỏ ghim hoặc "Chốt & gửi";
-- `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món, tạo/sửa/xoá nguyên liệu, thêm/xoá giá nguyên liệu, lưu/bỏ công thức; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món;
+- `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món, tạo/sửa/xoá nguyên liệu, thêm/xoá giá nguyên liệu, lưu/bỏ công thức; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món; thêm `inventory` khi ghép món;
+- `inventory` (không ngày) khi ghi, sửa, xoá phiếu kho;
 - `config` khi lưu/xoá tòa, lưu ca, lưu người ship, lưu tham số xếp ship, tạo/sửa người dùng, tạo/sửa khách; `config` kèm ngày khi đặt lịch nghỉ người ship; `config` + `orders` khi ghép khách;
 - `orders`, `catalog`, `debts` (và `config` nếu có tạo tòa mới) khi nhập dữ liệu Google Sheet.
 
@@ -53,8 +54,12 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 - **WHEN** admin lưu công thức món "Chân gà sả tắc"
 - **THEN** server phát `changed` với `topic` `catalog` và `date` `null`
 
+#### Scenario: Ghi phiếu nấu
+- **WHEN** người dùng ghi phiếu nấu 30 hộp "Chân gà sả tắc"
+- **THEN** server phát `changed` với `topic` `inventory` và `date` `null`
+
 ### Requirement: Web làm mới dữ liệu khi nhận sự kiện
-Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product, ingredients, ingredient, recipe, prep; `config` → config, customers, dispatch, users. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
+Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order, stock; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product, ingredients, ingredient, recipe, prep, stock; `inventory` → stock, prep; `config` → config, customers, dispatch, users. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
 
 #### Scenario: Máy khác tạo đơn
 - **WHEN** máy A tạo đơn và máy B đang mở Sổ đơn
@@ -71,3 +76,7 @@ Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy v
 #### Scenario: Máy khác đổi giá nguyên liệu
 - **WHEN** admin ở máy A thêm giá mới cho "Chân gà" và máy B đang mở phần Đi chợ ở màn Soạn hàng
 - **THEN** máy B tải lại danh sách đi chợ với tiền theo giá mới
+
+#### Scenario: Máy khác ghi phiếu nấu
+- **WHEN** máy A ghi phiếu nấu 30 hộp "Chân gà sả tắc" và máy B đang mở màn Soạn hàng
+- **THEN** máy B tải lại Soạn hàng với cột Tồn mới
