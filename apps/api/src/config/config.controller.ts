@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Injectable,
   Module,
   Param,
@@ -13,8 +14,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { DEFAULT_DISPATCH_SETTINGS, DispatchSettings, normalizeLocation, Role, shortLabelOf, todayVN, UserView } from '@qlbh/shared';
-import { Type } from 'class-transformer';
+import { BankAccount, DEFAULT_DISPATCH_SETTINGS, DispatchSettings, normalizeLocation, Role, shortLabelOf, todayVN, UserView, vietQrPayload } from '@qlbh/shared';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
@@ -33,6 +34,7 @@ import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { EventsGateway } from '../common/events.gateway';
 import { isoDate, PrismaService, toDate } from '../common/prisma.service';
+import QRCode from 'qrcode';
 
 export class LocationDto {
   @IsString() @MinLength(1) code: string;
@@ -62,6 +64,15 @@ export class ShipperDto {
 
 export class ShopDto {
   @IsString() name: string;
+}
+
+const trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
+
+export class BankDto implements BankAccount {
+  @trim() @Matches(/^\d{6}$/, { message: 'BIN ngân hàng gồm 6 số' }) bin: string;
+  @trim() @IsString() @MinLength(1, { message: 'Thiếu tên ngân hàng' }) bankName: string;
+  @trim() @Matches(/^\d{1,19}$/, { message: 'Số tài khoản 1–19 chữ số' }) accountNo: string;
+  @trim() @IsString() @MinLength(1, { message: 'Thiếu tên chủ tài khoản' }) accountName: string;
 }
 
 export class AvailabilityDto {
@@ -109,6 +120,12 @@ export class SettingsService {
   async shopName(): Promise<string> {
     const s = await this.prisma.setting.findUnique({ where: { key: 'shop' } });
     return (s?.value as { name?: string } | null)?.name ?? '';
+  }
+
+  /** Tài khoản nhận chuyển khoản (in QR trên bill); chưa lưu = null. */
+  async bank(): Promise<BankAccount | null> {
+    const s = await this.prisma.setting.findUnique({ where: { key: 'bank' } });
+    return (s?.value as BankAccount | null) ?? null;
   }
 
   async isClosed(date: string) {
@@ -256,6 +273,34 @@ export class ConfigController {
     await this.prisma.setting.upsert({ where: { key: 'shop' }, create: { key: 'shop', value }, update: { value } });
     await this.audit.log(u.id, 'setting', 'shop', 'update', { name: before }, value);
     return value;
+  }
+
+  @Roles('admin')
+  @Get('bank')
+  bank() {
+    return this.settings.bank();
+  }
+
+  @Roles('admin')
+  @Put('bank')
+  async putBank(@Body() dto: BankDto, @CurrentUser() u: AuthUser) {
+    const value = { bin: dto.bin, bankName: dto.bankName, accountNo: dto.accountNo, accountName: dto.accountName };
+    const before = await this.settings.bank();
+    await this.prisma.setting.upsert({ where: { key: 'bank' }, create: { key: 'bank', value }, update: { value } });
+    await this.audit.log(u.id, 'setting', 'bank', 'update', before, value);
+    this.events.emit('config');
+    return value;
+  }
+
+  /** QR tĩnh của tài khoản đã lưu, để admin quét thử ở màn Cài đặt. */
+  @Roles('admin')
+  @Get('bank/qr.svg')
+  @Header('Content-Type', 'image/svg+xml')
+  @Header('Cache-Control', 'no-store')
+  async bankQr() {
+    const bank = await this.settings.bank();
+    if (!bank) throw new BadRequestException('Chưa lưu tài khoản nhận chuyển khoản');
+    return QRCode.toString(vietQrPayload(bank), { type: 'svg', errorCorrectionLevel: 'M', margin: 4 });
   }
 
   @Roles('admin')

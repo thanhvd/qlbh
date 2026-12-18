@@ -17,7 +17,7 @@ import {
   Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { DispatchSettings, LocationView, minutesToHHMM, Role, shortLabelOf, ShipperView, SlotView, slotLabel, UserView } from '@qlbh/shared';
+import { BankAccount, DispatchSettings, LocationView, minutesToHHMM, Role, shortLabelOf, ShipperView, SlotView, slotLabel, UserView } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useEffect, useState } from 'react';
 import { api, errMsg } from '../api';
@@ -237,6 +237,49 @@ function Shop() {
   );
 }
 
+const BANK_FIELDS: [keyof BankAccount, string, number][] = [
+  ['bin', 'BIN ngân hàng (6 số)', 130],
+  ['bankName', 'Tên ngân hàng in bill', 160],
+  ['accountNo', 'Số tài khoản', 160],
+  ['accountName', 'Tên chủ tài khoản', 200],
+];
+
+function Bank() {
+  const save = useSaver();
+  const { data, dataUpdatedAt } = useQuery({ queryKey: ['config', 'bank'], queryFn: async () => (await api<BankAccount | null>('/config/bank')) ?? null }); // chưa lưu: body rỗng
+  const [f, setF] = useState<BankAccount>({ bin: '', bankName: '', accountNo: '', accountName: '' });
+  useEffect(() => setF(data ?? { bin: '970423', bankName: 'TPBank', accountNo: '', accountName: '' }), [data]);
+  return (
+    <Stack spacing={1.5}>
+      <Typography variant="body2" color="text.secondary">
+        In QR VietQR trên bill: bill có đơn là QR động (số tiền + nội dung có mã đơn), bill trống là QR tĩnh. Chưa lưu thì bill không có QR. BIN TPBank là 970423.
+      </Typography>
+      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1.5 }}>
+        {BANK_FIELDS.map(([k, label, width]) => (
+          <TextField key={k} size="small" label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} sx={{ width }} />
+        ))}
+        <Button variant="contained" onClick={() => save(() => api('/config/bank', { method: 'PUT', body: f }))}>
+          Lưu
+        </Button>
+      </Stack>
+      {data && (
+        <Stack direction="row" spacing={2} alignItems="center">
+          <img src={`/api/config/bank/qr.svg?v=${dataUpdatedAt}`} alt="QR tĩnh xem trước" width={160} height={160} />
+          <Typography variant="body2">
+            <b>
+              {data.bankName}: {data.accountNo}
+            </b>
+            <br />
+            {data.accountName}
+            <br />
+            Quét thử bằng app ngân hàng: phải ra đúng tài khoản này.
+          </Typography>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
 const PARAMS: [keyof DispatchSettings, string][] = [
   ['mergeWindow', 'Gộp ca (phút)'],
   ['sameBuildingDiscount', 'Bớt cùng tòa (phút)'],
@@ -348,6 +391,9 @@ export function SettingsPage() {
       </Section>
       <Section title="Bill giao hàng">
         <Shop />
+      </Section>
+      <Section title="Tài khoản nhận chuyển khoản">
+        <Bank />
       </Section>
       <Section title="Tham số xếp ship">
         <DispatchParams value={config.dispatch} />

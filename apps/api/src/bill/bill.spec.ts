@@ -1,12 +1,34 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { BillOrder, buildBills } from '@qlbh/shared';
 import { existsSync, writeFileSync } from 'fs';
 import { AuthGuard } from '../common/auth';
 import { PrismaService } from '../common/prisma.service';
-import { ConfigController, SettingsService } from '../config/config.controller';
+import jsQR from 'jsqr';
+import { BankDto, ConfigController, SettingsService } from '../config/config.controller';
+import { OrdersService } from '../orders/orders.service';
 import { BillController, billHash } from './bill.controller';
-import { renderBillsPdf } from './bill.pdf';
+import { billQrPayload, drawQr, renderBillsPdf } from './bill.pdf';
+
+const bank = { bin: '970423', bankName: 'TPBank', accountNo: '00120987001', accountName: 'LAI THI PHUONG' };
+const SAMPLE_QR =
+  '00020101021238550010A000000727012500069704230111001209870010208QRIBFTTA53037045405500005802VN62370833PTN-261211-0002 Hoai Tran 2601 H26304F93B';
+
+/** Chạy drawQr trên doc giả, tô các hình chữ nhật vào ảnh RGBA rồi giải mã bằng jsQR. */
+function decodeDrawn(payload: string) {
+  const px = 200;
+  const img = new Uint8ClampedArray(px * px * 4).fill(255);
+  const doc = {
+    rect(x: number, y: number, w: number, h: number) {
+      for (let r = Math.round(y); r < Math.round(y + h); r++)
+        for (let c = Math.round(x); c < Math.round(x + w); c++) img.fill(0, (r * px + c) * 4, (r * px + c) * 4 + 3);
+      return doc;
+    },
+    fill: () => doc,
+  };
+  drawQr(doc as never, payload, 0, 0, px);
+  return jsQR(img, px, px)?.data;
+}
 
 /** Guard thật với phiên giả của vai trò cho trước. */
 async function callAs(roles: string[], cls: object, handler: object) {
@@ -58,7 +80,36 @@ describe('bill PDF', () => {
     expect(one({}, [{ ...stops[0], shipperId: 2 }])).not.toBe(base);
   });
 
-  it('chỉ admin/entry in bill; chỉ admin sửa tên shop', async () => {
+  it('QR của bill: đơn mẫu ra đúng chuỗi spec; tổng 0 → QR tĩnh; ma trận vẽ ra giải mã đúng chuỗi', async () => {
+    const o = { code: 'PTN-261211-0002', customerName: 'Hoài Trần', room: '2601', locationCode: 'H2', total: 50000 };
+    expect(billQrPayload(bank, o)).toBe(SAMPLE_QR);
+    expect(billQrPayload(bank, { ...o, total: 0 })).toBe('00020101021138550010A000000727012500069704230111001209870010208QRIBFTTA53037045802VN63042876');
+    expect(decodeDrawn(SAMPLE_QR)).toBe(SAMPLE_QR);
+    const long = billQrPayload(bank, { ...o, customerName: 'Nguyễn Thị Thuỷ Tiên Phương Anh Hoàng Lan Hảo', total: 1234500 });
+    expect(decodeDrawn(long)).toBe(long);
+  });
+
+  it('PDF có QR (bill trống dùng QR tĩnh) và chưa cấu hình vẫn tạo được', async () => {
+    const bills = buildBills({ orders, stops, shippers }).map((b) => ({ ...b, qr: billQrPayload(bank, { ...orders.find((o) => o.id === b.orderId)! }) }));
+    const plain = await renderBillsPdf(bills, 'Lại Thị Phượng', { compress: false });
+    const withQr = await renderBillsPdf(bills, 'Lại Thị Phượng', { compress: false, bank });
+    expect(pages(withQr)).toBe(2);
+    expect(withQr.length).toBeGreaterThan(plain.length + 20 * 1000);
+    if (process.env.BILL_QR_SAMPLE) writeFileSync(process.env.BILL_QR_SAMPLE, await renderBillsPdf(bills, 'Lại Thị Phượng', { bank }));
+  });
+
+  it('BIN sai / thiếu chủ TK → 400', async () => {
+    const pipe = new ValidationPipe({ whitelist: true, transform: true });
+    const check = (body: object) => pipe.transform(body, { type: 'body', metatype: BankDto });
+    await expect(check({ ...bank, bin: '97042' })).rejects.toThrow(BadRequestException);
+    await expect(check({ ...bank, accountName: '  ' })).rejects.toThrow(BadRequestException);
+    await expect(check({ ...bank, accountNo: '0012-0987' })).rejects.toThrow(BadRequestException);
+    expect(await check({ ...bank, accountName: ' LAI THI PHUONG ' })).toMatchObject(bank);
+  });
+
+  it('chỉ admin/entry in bill; chỉ admin sửa tên shop, tài khoản nhận tiền', async () => {
+    await expect(callAs(['entry'], ConfigController, ConfigController.prototype.putBank)).rejects.toThrow(ForbiddenException);
+    await expect(callAs(['entry'], ConfigController, ConfigController.prototype.bank)).rejects.toThrow(ForbiddenException);
     const pdf = BillController.prototype.pdf;
     await expect(callAs(['shipper'], BillController, pdf)).rejects.toThrow(ForbiddenException);
     expect(await callAs(['entry'], BillController, pdf)).toBe(true);
@@ -81,6 +132,7 @@ db('bill + cấu hình (DB)', () => {
   let customerId: number;
   let productId: number;
   let shopBefore: unknown;
+  let bankBefore: unknown;
   let n = 0;
   const make = (qty = 1) =>
     prisma.order.create({ data: { code: `__T-${++n}`, date, customerId, slotMinutes: 390, total: 10000, items: { create: { productId, qty, unitPrice: 10000, unitProfit: 0, amount: 10000 * qty, profit: 0 } } } });
@@ -95,6 +147,7 @@ db('bill + cấu hình (DB)', () => {
   beforeAll(async () => {
     await cleanup();
     shopBefore = (await prisma.setting.findUnique({ where: { key: 'shop' } }))?.value;
+    bankBefore = (await prisma.setting.findUnique({ where: { key: 'bank' } }))?.value;
     customerId = (await prisma.customer.create({ data: { name: 'Ztest bill' } })).id;
     productId = (await prisma.product.create({ data: { name: 'Ztest bill' } })).id;
   });
@@ -102,6 +155,8 @@ db('bill + cấu hình (DB)', () => {
     await cleanup();
     if (shopBefore === undefined) await prisma.setting.deleteMany({ where: { key: 'shop' } });
     else await prisma.setting.update({ where: { key: 'shop' }, data: { value: shopBefore as object } });
+    if (bankBefore === undefined) await prisma.setting.deleteMany({ where: { key: 'bank' } });
+    else await prisma.setting.upsert({ where: { key: 'bank' }, create: { key: 'bank', value: bankBefore as object }, update: { value: bankBefore as object } });
     await prisma.$disconnect();
   });
 
@@ -126,6 +181,23 @@ db('bill + cấu hình (DB)', () => {
     const tm = await config.saveShipper({ ...base, name: 'Ztest Tâm', shortLabel: ' Zt ' }, user);
     expect(tm.shortLabel).toBe('Zt');
     expect(await config.saveShipper({ ...base, id: tm.id, name: 'Ztest Tâm', shortLabel: 'Zt' }, user)).toMatchObject({ id: tm.id });
+  });
+
+  it('tài khoản nhận tiền: chưa lưu → null, bill không QR; lưu rồi đọc lại, bill có QR', async () => {
+    await prisma.setting.deleteMany({ where: { key: 'bank' } });
+    expect(await config.bank()).toBeNull();
+    await make();
+    const before = (await ctl.print(D, false)).pdf.length;
+    expect(await config.putBank({ ...bank }, user)).toEqual(bank);
+    expect(await config.bank()).toEqual(bank);
+    expect((await ctl.print(D, false)).pdf.length).toBeGreaterThan(before + 1000);
+  });
+
+  it('đối soát tay: đơn tìm theo mã, thu nợ bằng chuyển khoản', async () => {
+    const o = await make();
+    const orders = new OrdersService(prisma, { log: async () => null } as never, { emit() {} } as never, settings);
+    await orders.pay([o.id], true, 'transfer', user);
+    expect(await prisma.order.findUnique({ where: { code: o.code } })).toMatchObject({ paid: true, paidVia: 'debt', paymentMethod: 'transfer' });
   });
 
   it('lưu rồi đọc lại tên shop', async () => {

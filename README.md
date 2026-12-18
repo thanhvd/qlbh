@@ -24,8 +24,8 @@ Kiểm thử: `pnpm test` (shared: Vitest — giá theo ngày, trạng thái n�
 
 | Thư mục | Nội dung |
 |---|---|
-| `packages/shared` | Logic dùng chung web + API: `dispatch.ts` (xếp ship), `money.ts` (giá hiệu lực, tổng đơn), `debt.ts` (trạng thái/màu nợ), `text.ts` (tìm không dấu, chuẩn hoá tòa/phòng), `parse-message.ts` (dán tin Zalo), `api.ts` (kiểu dữ liệu response) |
-| `apps/api` | NestJS 11 + Prisma 6 + PostgreSQL. Module: auth, catalog, customers, config, orders + debts, prep, bill (PDF bill giao hàng, pdfkit + font Roboto ở `apps/api/assets/fonts`), dispatch, reports (+ Excel), import, realtime (socket.io), audit |
+| `packages/shared` | Logic dùng chung web + API: `dispatch.ts` (xếp ship), `money.ts` (giá hiệu lực, tổng đơn), `debt.ts` (trạng thái/màu nợ), `text.ts` (tìm không dấu, chuẩn hoá tòa/phòng), `parse-message.ts` (dán tin Zalo), `vietqr.ts` (chuỗi VietQR + CRC, nội dung CK theo mã đơn), `api.ts` (kiểu dữ liệu response) |
+| `apps/api` | NestJS 11 + Prisma 6 + PostgreSQL. Module: auth, catalog, customers, config, orders + debts, prep, bill (PDF bill giao hàng kèm QR VietQR, pdfkit + qrcode + font Roboto ở `apps/api/assets/fonts`), dispatch, reports (+ Excel), import, realtime (socket.io), audit |
 | `apps/web` | React 19 + Vite + MUI 7 (DataGrid, Date Pickers) + TanStack Query. 11 màn hình, mobile-first |
 | `infra` | Docker Compose production (Caddy HTTPS, api, postgres nội bộ, backup mã hoá, Uptime Kuma), `deploy.sh` / rollback / `restore.sh`, hướng dẫn `server-setup.md` |
 
@@ -66,5 +66,5 @@ Menu "Nhập từ Google Sheet" (admin): chọn CSV của BẢNG GIÁ, SỔ ĐƠ
 
 - Vuốt để đánh dấu đã giao/đã thu (hiện là nút bấm 44px). Đơn vị phụ "lạng". Nhiều địa chỉ cho một khách (hiện: địa chỉ mặc định + sửa riêng trên từng đơn).
 - Playwright cho các luồng chính (đã chạy thử bằng tay qua trình duyệt headless: mở 10 màn hình, tạo đơn qua form, không lỗi console).
-- Toàn bộ Giai đoạn 2 (khách tự đặt, thực đơn ngày, VietQR, offline).
+- Toàn bộ Giai đoạn 2 (khách tự đặt, thực đơn ngày, offline). QR VietQR trên bill thuộc MVP theo doc §13 Q8 và đã làm (Cài đặt → Tài khoản nhận chuyển khoản); tự khớp sao kê / webhook ngân hàng để giai đoạn sau — hiện đối soát tay: gõ mã đơn `PTN-…` ở Thu nợ, chọn Đã thu → Chuyển khoản.
 - Còn lại từ code review (mức thấp): một số bản ghi audit (đổi trạng thái, xoá giá, ghép món/khách) ghi ngoài transaction; audit "cập nhật lại giá" chưa lưu giá cũ; chưa giới hạn đăng nhập theo IP (đã có khoá theo tài khoản, tăng dần 15′/30′/45′…); người ship gọi được `GET /config` (thấy danh sách người ship, ca, tòa).

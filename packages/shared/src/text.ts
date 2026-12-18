@@ -1,12 +1,11 @@
+/** Bỏ dấu tiếng Việt, giữ hoa/thường: "Hoài Đức" → "Hoai Duc". */
+export function unaccent(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+}
+
 /** Bỏ dấu tiếng Việt + lowercase để tìm kiếm: "Ngô nếp" → "ngo nep". */
 export function fold(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
+  return unaccent(s).toLowerCase().trim();
 }
 
 /** Mọi từ trong query (không dấu) đều xuất hiện trong text. */

@@ -7,3 +7,4 @@ export * from './parse-message';
 export * from './order-code';
 export * from './bill';
 export * from './api';
+export * from './vietqr';

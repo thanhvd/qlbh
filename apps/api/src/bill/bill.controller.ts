@@ -6,7 +6,7 @@ import type { Response } from 'express';
 import { Roles } from '../common/auth';
 import { PrismaService, toDate } from '../common/prisma.service';
 import { ConfigModule, SettingsService } from '../config/config.controller';
-import { renderBillsPdf } from './bill.pdf';
+import { billQrPayload, renderBillsPdf } from './bill.pdf';
 
 /** sha256 các trường in trên bill — đổi trạng thái giao/thu không đổi hash. */
 export const billHash = (b: BillData) => createHash('sha256').update(JSON.stringify(b)).digest('hex');
@@ -30,7 +30,7 @@ export class BillController {
 
   async print(date: string, changedOnly: boolean) {
     const d = toDate(date);
-    const [orders, plan, shippers, shopName] = await Promise.all([
+    const [orders, plan, shippers, shopName, bank] = await Promise.all([
       this.prisma.order.findMany({
         where: { date: d, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
         include: { customer: true, items: { include: { product: true }, orderBy: { id: 'asc' } } },
@@ -38,6 +38,7 @@ export class BillController {
       this.prisma.dispatchPlan.findUnique({ where: { date: d }, include: { stops: true } }),
       this.prisma.shipper.findMany(),
       this.settings.shopName(),
+      this.settings.bank(),
     ]);
     if (!orders.length) throw new BadRequestException('Ngày này chưa có đơn');
     let bills = buildBills({
@@ -51,7 +52,15 @@ export class BillController {
       bills = bills.filter((b) => printed.get(b.orderId) !== hash.get(b.orderId));
       if (!bills.length) throw new BadRequestException('Không có đơn mới hoặc đã sửa từ lần in trước');
     }
-    const pdf = await renderBillsPdf(bills, shopName);
+    const byId = new Map(orders.map((o) => [o.id, o]));
+    const pdf = await renderBillsPdf(
+      bills.map((b) => {
+        const o = byId.get(b.orderId)!;
+        return { ...b, qr: bank ? billQrPayload(bank, { ...o, customerName: o.customer.name }) : undefined };
+      }),
+      shopName,
+      { bank },
+    );
     const printedAt = new Date();
     await this.prisma.$transaction(
       bills.map((b) => {

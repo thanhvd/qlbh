@@ -1,7 +1,8 @@
 // Vẽ bill giao hàng A4 dọc, 2 cột × 5 hàng, viền nét đứt; ô dư in bill trống. Nội dung từ buildBills (@qlbh/shared).
-import type { BillData } from '@qlbh/shared';
+import { BankAccount, BillData, transferContent, vietQrPayload } from '@qlbh/shared';
 import { join } from 'path';
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
 
 const FONTS = join(__dirname, '../../assets/fonts'); // src/bill hoặc dist/bill → apps/api/assets/fonts
 const MM = 72 / 25.4;
@@ -16,6 +17,28 @@ const QR_SHARE = 0.4; // phần phải thân bill dành cho QR (add-vietqr-payme
 const FOOT = ['CK ghi giúp em số căn nhé ^-^', 'Em cảm ơn các bác đã tin tưởng ủng hộ ạ!'];
 
 type Doc = PDFKit.PDFDocument;
+/** Bill kèm chuỗi VietQR (động theo đơn); thiếu thì in QR tĩnh. */
+export type PrintBill = BillData & { qr?: string };
+type Qr = { payload: string; bank: BankAccount };
+
+/** Chuỗi VietQR của một đơn: QR động nếu tổng > 0, ngược lại QR tĩnh. */
+export const billQrPayload = (bank: BankAccount, o: { code: string; customerName: string; room?: string | null; locationCode?: string | null; total: number }) =>
+  vietQrPayload({ bin: bank.bin, accountNo: bank.accountNo, amount: o.total, content: transferContent(o) });
+
+/** QR (mức sửa lỗi M, vùng trắng 4 module) vừa ô side×side tại (x, y); ghép các ô đen liền nhau trên một hàng thành một hình chữ nhật. */
+export function drawQr(doc: Pick<Doc, 'rect' | 'fill'>, payload: string, x: number, y: number, side: number) {
+  const { size, data } = QRCode.create(payload, { errorCorrectionLevel: 'M' }).modules;
+  const m = side / (size + 8);
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (!data[r * size + c]) continue;
+      const c0 = c;
+      while (c + 1 < size && data[r * size + c + 1]) c++;
+      doc.rect(x + (4 + c0) * m, y + (4 + r) * m, (c - c0 + 1) * m, m);
+    }
+  }
+  doc.fill('black');
+}
 
 /** Dòng chấm để ghi tay, nằm ở chân dòng chữ bắt đầu tại y. */
 function dots(doc: Doc, x1: number, x2: number, y: number) {
@@ -27,7 +50,7 @@ function right(doc: Doc, text: string, xRight: number, y: number) {
   doc.text(text, xRight - doc.widthOfString(text), y, { lineBreak: false });
 }
 
-function drawBill(doc: Doc, x0: number, y0: number, shopName: string, b?: BillData) {
+function drawBill(doc: Doc, x0: number, y0: number, shopName: string, b?: BillData, qr?: Qr) {
   doc.save().lineWidth(0.5).dash(3, { space: 2 }).rect(x0, y0, CW, CH).stroke().restore();
   const x = x0 + PAD;
   const w = CW - 2 * PAD;
@@ -72,7 +95,20 @@ function drawBill(doc: Doc, x0: number, y0: number, shopName: string, b?: BillDa
   doc.font('BI').text(FOOT[0], x, footTop, { lineBreak: false });
   doc.font('R').text(FOOT[1], x, footTop + fh, { lineBreak: false });
 
-  // Thân trái; phần phải (QR_SHARE) để trống cho QR.
+  // Phần phải (QR_SHARE): QR kể cả vùng trắng, dưới là "<ngân hàng>: <số TK>" và chủ TK; được lấn xuống hàng chân bill (chữ chân bill ngắn hơn 60%).
+  if (qr) {
+    const col = w * QR_SHARE;
+    doc.font('B').fontSize(8);
+    const th = doc.currentLineHeight();
+    const side = Math.min(col, y0 + CH - PAD - 2 * th - (y - 3));
+    const qx = xr - col / 2 - side / 2;
+    drawQr(doc, qr.payload, qx, y - 3, side);
+    const ty = y - 3 + side;
+    doc.text(`${qr.bank.bankName}: ${qr.bank.accountNo}`, qx, ty, { width: side, height: th, align: 'center', ellipsis: true });
+    doc.font('R').text(qr.bank.accountName, qx, ty + th, { width: side, height: th, align: 'center', ellipsis: true });
+  }
+
+  // Thân trái.
   const bw = w * (1 - QR_SHARE) - 4;
   const bottom = footTop - 2;
   if (!b) {
@@ -110,8 +146,10 @@ function drawBill(doc: Doc, x0: number, y0: number, shopName: string, b?: BillDa
   }
 }
 
-/** PDF bill; ô dư ở trang cuối là bill trống. compress=false để test đọc được cấu trúc trang. */
-export function renderBillsPdf(bills: BillData[], shopName: string, opts: { compress?: boolean } = {}): Promise<Buffer> {
+/** PDF bill; ô dư ở trang cuối là bill trống. Có bank thì in QR (bill trống: QR tĩnh); không thì để trống vùng QR. compress=false để test đọc được cấu trúc trang. */
+export function renderBillsPdf(bills: PrintBill[], shopName: string, opts: { compress?: boolean; bank?: BankAccount | null } = {}): Promise<Buffer> {
+  const bank = opts.bank;
+  const staticQr = bank && vietQrPayload(bank);
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false, compress: opts.compress ?? true, info: { Title: 'Bill giao hàng' } });
   for (const [k, f] of [['R', 'Regular'], ['B', 'Bold'], ['BI', 'BoldItalic']]) doc.registerFont(k, join(FONTS, `Roboto-${f}.ttf`));
   const chunks: Buffer[] = [];
@@ -125,7 +163,9 @@ export function renderBillsPdf(bills: BillData[], shopName: string, opts: { comp
     doc.addPage();
     doc.fillColor('black').strokeColor('black');
     for (let i = 0; i < BILLS_PER_PAGE; i++) {
-      drawBill(doc, MARGIN + (i % COLS) * CW, MARGIN + Math.floor(i / COLS) * CH, shopName, bills[p * BILLS_PER_PAGE + i]);
+      const b = bills[p * BILLS_PER_PAGE + i];
+      const qr = bank && staticQr ? { bank, payload: b?.qr ?? staticQr } : undefined;
+      drawBill(doc, MARGIN + (i % COLS) * CW, MARGIN + Math.floor(i / COLS) * CH, shopName, b, qr);
     }
   }
   doc.end();

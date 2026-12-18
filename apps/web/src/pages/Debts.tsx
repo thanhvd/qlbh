@@ -5,6 +5,8 @@ import {
   Checkbox,
   Chip,
   IconButton,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -28,6 +30,7 @@ export function DebtsPage() {
   const [view, setView] = useState<'order' | 'customer'>('order');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [payMenu, setPayMenu] = useState<{ el: HTMLElement; ids: number[]; label: string } | null>(null);
   const { data: rows = [], isLoading } = useQuery({ queryKey: ['debts', filter], queryFn: () => api<OrderView[]>(`/debts?filter=${filter}`) });
   const { data: sum } = useQuery({ queryKey: ['debts', 'summary'], queryFn: () => api<DebtSummary>('/debts/summary') });
 
@@ -48,8 +51,11 @@ export function DebtsPage() {
     }
   };
 
-  const pay = (ids: number[], label: string) =>
-    call('/debts/pay', { orderIds: ids, paid: true }, `Đã thu ${label}`, () => call('/debts/pay', { orderIds: ids, paid: false }, 'Đã hoàn tác'));
+  const pay = (ids: number[], label: string, paymentMethod: 'cash' | 'transfer') =>
+    call('/debts/pay', { orderIds: ids, paid: true, paymentMethod }, `Đã thu ${label} (${paymentMethod === 'transfer' ? 'CK' : 'TM'})`, () =>
+      call('/debts/pay', { orderIds: ids, paid: false }, 'Đã hoàn tác'),
+    );
+  const pickPay = (el: HTMLElement, ids: number[], label: string) => setPayMenu({ el, ids, label });
   const remind = (ids: number[], delta: 1 | -1) => call('/debts/remind', { orderIds: ids, delta });
   const copyMessage = async (ids: number[]) => {
     const r = await call('/debts/message', { orderIds: ids });
@@ -151,7 +157,7 @@ export function DebtsPage() {
                         </span>
                       </Tooltip>
                       <Chip size="small" label={`Nhắc ${o.reminderCount}`} onClick={() => remind([o.id], 1)} />
-                      <Button size="small" variant="contained" color="success" onClick={() => pay([o.id], `${o.customerName} ${formatVnd(o.total)}`)} sx={{ ml: 0.5 }}>
+                      <Button size="small" variant="contained" color="success" onClick={(e) => pickPay(e.currentTarget, [o.id], `${o.customerName} ${formatVnd(o.total)}`)} sx={{ ml: 0.5 }}>
                         Đã thu
                       </Button>
                     </Stack>
@@ -188,7 +194,7 @@ export function DebtsPage() {
                   <Button size="small" startIcon={<ContentCopyIcon />} onClick={() => copyMessage(ids)}>
                     Chép tin
                   </Button>
-                  <Button size="small" variant="contained" color="success" onClick={() => pay(ids, `hết ${list[0].customerName} ${formatVnd(total)}`)}>
+                  <Button size="small" variant="contained" color="success" onClick={(e) => pickPay(e.currentTarget, ids, `hết ${list[0].customerName} ${formatVnd(total)}`)}>
                     Thu hết
                   </Button>
                 </Stack>
@@ -197,6 +203,20 @@ export function DebtsPage() {
           })}
         </Stack>
       )}
+
+      <Menu anchorEl={payMenu?.el} open={!!payMenu} onClose={() => setPayMenu(null)}>
+        {(['cash', 'transfer'] as const).map((m) => (
+          <MenuItem
+            key={m}
+            onClick={() => {
+              if (payMenu) pay(payMenu.ids, payMenu.label, m);
+              setPayMenu(null);
+            }}
+          >
+            {m === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}
+          </MenuItem>
+        ))}
+      </Menu>
     </Box>
   );
 }

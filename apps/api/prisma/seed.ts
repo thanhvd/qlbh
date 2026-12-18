@@ -29,6 +29,13 @@ async function main() {
     update: {},
   });
 
+  // Tài khoản nhận chuyển khoản in QR trên bill (doc §13 Q8); BIN NAPAS của TPBank = 970423.
+  await prisma.setting.upsert({
+    where: { key: 'bank' },
+    create: { key: 'bank', value: { bin: '970423', bankName: 'TPBank', accountNo: '00120987001', accountName: 'LAI THI PHUONG' } },
+    update: {},
+  });
+
   const phone = process.env.ADMIN_PHONE ?? '0900000000';
   const admin = await prisma.user.upsert({
     where: { phone },
