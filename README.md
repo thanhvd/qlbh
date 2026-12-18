@@ -25,7 +25,7 @@ Kiểm thử: `pnpm test` (shared: Vitest — giá theo ngày, trạng thái n�
 | Thư mục | Nội dung |
 |---|---|
 | `packages/shared` | Logic dùng chung web + API: `dispatch.ts` (xếp ship), `money.ts` (giá hiệu lực, tổng đơn), `debt.ts` (trạng thái/màu nợ), `text.ts` (tìm không dấu, chuẩn hoá tòa/phòng), `parse-message.ts` (dán tin Zalo), `api.ts` (kiểu dữ liệu response) |
-| `apps/api` | NestJS 11 + Prisma 6 + PostgreSQL. Module: auth, catalog, customers, config, orders + debts, prep, dispatch, reports (+ Excel), import, realtime (socket.io), audit |
+| `apps/api` | NestJS 11 + Prisma 6 + PostgreSQL. Module: auth, catalog, customers, config, orders + debts, prep, bill (PDF bill giao hàng, pdfkit + font Roboto ở `apps/api/assets/fonts`), dispatch, reports (+ Excel), import, realtime (socket.io), audit |
 | `apps/web` | React 19 + Vite + MUI 7 (DataGrid, Date Pickers) + TanStack Query. 11 màn hình, mobile-first |
 | `infra` | Docker Compose production (Caddy HTTPS, api, postgres nội bộ, backup mã hoá, Uptime Kuma), `deploy.sh` / rollback / `restore.sh`, hướng dẫn `server-setup.md` |
 

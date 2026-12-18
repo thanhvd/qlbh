@@ -17,7 +17,7 @@ import {
   Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { DispatchSettings, LocationView, minutesToHHMM, Role, ShipperView, SlotView, slotLabel, UserView } from '@qlbh/shared';
+import { DispatchSettings, LocationView, minutesToHHMM, Role, shortLabelOf, ShipperView, SlotView, slotLabel, UserView } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useEffect, useState } from 'react';
 import { api, errMsg } from '../api';
@@ -153,6 +153,15 @@ function Shippers({ items, users }: { items: ShipperView[]; users: UserView[] })
           <TextField size="small" label="Ưu tiên" type="number" value={s.priority ?? ''} onChange={(e) => set(i, { priority: Number(e.target.value) })} sx={{ width: 80 }} />
           <TextField
             size="small"
+            label="Nhãn in bill"
+            value={s.shortLabel ?? ''}
+            placeholder={s.name ? shortLabelOf({ name: s.name }) : ''}
+            onChange={(e) => set(i, { shortLabel: e.target.value })}
+            slotProps={{ inputLabel: { shrink: true } }}
+            sx={{ width: 90 }}
+          />
+          <TextField
+            size="small"
             label="Nhận ca trước"
             type="time"
             value={s.acceptBefore != null ? minutesToHHMM(s.acceptBefore) : ''}
@@ -194,6 +203,7 @@ function Shippers({ items, users }: { items: ShipperView[]; users: UserView[] })
                     active: s.active ?? true,
                     color: s.color,
                     userId: s.userId ?? null,
+                    shortLabel: s.shortLabel ?? null,
                   },
                 }),
               )
@@ -208,6 +218,21 @@ function Shippers({ items, users }: { items: ShipperView[]; users: UserView[] })
           Thêm người ship
         </Button>
       </Box>
+    </Stack>
+  );
+}
+
+function Shop() {
+  const save = useSaver();
+  const { data } = useQuery({ queryKey: ['config', 'shop'], queryFn: () => api<{ name: string }>('/config/shop') });
+  const [name, setName] = useState('');
+  useEffect(() => setName(data?.name ?? ''), [data]);
+  return (
+    <Stack direction="row" spacing={1}>
+      <TextField size="small" label="Tên shop (FB Shop)" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 60 } }} sx={{ flex: 1, maxWidth: 360 }} />
+      <Button variant="contained" onClick={() => save(() => api('/config/shop', { method: 'PUT', body: { name } }))}>
+        Lưu
+      </Button>
     </Stack>
   );
 }
@@ -320,6 +345,9 @@ export function SettingsPage() {
       </Section>
       <Section title="Người ship">
         <Shippers items={config.shippers} users={users} />
+      </Section>
+      <Section title="Bill giao hàng">
+        <Shop />
       </Section>
       <Section title="Tham số xếp ship">
         <DispatchParams value={config.dispatch} />

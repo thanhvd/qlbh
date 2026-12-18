@@ -13,7 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { DEFAULT_DISPATCH_SETTINGS, DispatchSettings, normalizeLocation, Role, todayVN, UserView } from '@qlbh/shared';
+import { DEFAULT_DISPATCH_SETTINGS, DispatchSettings, normalizeLocation, Role, shortLabelOf, todayVN, UserView } from '@qlbh/shared';
 import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
@@ -57,6 +57,11 @@ export class ShipperDto {
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsString() color?: string;
   @IsOptional() @IsInt() userId?: number | null;
+  @IsOptional() @IsString() shortLabel?: string | null;
+}
+
+export class ShopDto {
+  @IsString() name: string;
 }
 
 export class AvailabilityDto {
@@ -98,6 +103,12 @@ export class SettingsService {
   async dispatchSettings(): Promise<DispatchSettings> {
     const s = await this.prisma.setting.findUnique({ where: { key: 'dispatch' } });
     return { ...DEFAULT_DISPATCH_SETTINGS, ...((s?.value as object) ?? {}) };
+  }
+
+  /** Tên shop in ở dòng "FB Shop: …" của bill; chưa lưu = "". */
+  async shopName(): Promise<string> {
+    const s = await this.prisma.setting.findUnique({ where: { key: 'shop' } });
+    return (s?.value as { name?: string } | null)?.name ?? '';
   }
 
   async isClosed(date: string) {
@@ -180,6 +191,12 @@ export class ConfigController {
   @Post('shippers')
   async saveShipper(@Body() dto: ShipperDto, @CurrentUser() u: AuthUser) {
     const { id, ...data } = dto;
+    data.shortLabel = data.shortLabel?.trim() || null;
+    if (data.active ?? true) {
+      const label = shortLabelOf(data);
+      const clash = (await this.prisma.shipper.findMany({ where: { active: true, id: id ? { not: id } : undefined } })).find((x) => shortLabelOf(x) === label);
+      if (clash) throw new BadRequestException(`Nhãn in bill "${label}" trùng với người ship ${clash.name} — nhập nhãn viết tắt riêng`);
+    }
     const s = id
       ? await this.prisma.shipper.update({ where: { id }, data })
       : await this.prisma.shipper.create({ data: { ...data, active: data.active ?? true } });
@@ -221,6 +238,23 @@ export class ConfigController {
     await this.prisma.setting.upsert({ where: { key: 'dispatch' }, create: { key: 'dispatch', value }, update: { value } });
     await this.audit.log(u.id, 'setting', 'dispatch', 'update', before, value);
     this.events.emit('config');
+    return value;
+  }
+
+  @Roles('admin')
+  @Get('shop')
+  async shop() {
+    return { name: await this.settings.shopName() };
+  }
+
+  @Roles('admin')
+  @Put('shop')
+  async putShop(@Body() dto: ShopDto, @CurrentUser() u: AuthUser) {
+    const value = { name: dto.name.trim() };
+    if (value.name.length > 60) throw new BadRequestException('Tên shop tối đa 60 ký tự');
+    const before = await this.settings.shopName();
+    await this.prisma.setting.upsert({ where: { key: 'shop' }, create: { key: 'shop', value }, update: { value } });
+    await this.audit.log(u.id, 'setting', 'shop', 'update', { name: before }, value);
     return value;
   }
 

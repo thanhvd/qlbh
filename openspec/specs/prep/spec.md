@@ -39,15 +39,24 @@ Hệ thống SHALL cho đánh dấu hoặc bỏ đánh dấu một món đã so�
 - **AND** ngày khác không bị ảnh hưởng
 
 ### Requirement: Danh sách giao theo tuyến
-Màn hình Soạn hàng SHALL liệt kê các đơn không huỷ của ngày, nhóm theo phương án xếp ship nếu có: nhóm "Lượt N · tên người ship" theo thứ tự lượt rồi thứ tự giao; đơn "Tự lấy" vào nhóm "Tự lấy"; đơn chưa có trong phương án vào nhóm "Chưa xếp ship" (sắp theo ca, mã tòa, phòng). Mỗi dòng MUST hiện nhãn tuyến, ca, tòa/phòng, khách, tóm tắt món, ghi chú, tổng tiền và "Đã thu" hoặc "Thu tiền".
+Màn hình Soạn hàng SHALL liệt kê các đơn không huỷ của ngày, nhóm theo phương án xếp ship nếu có: theo lượt ship của ngày (thứ tự lượt), trong mỗi lượt theo người ship theo thứ tự ưu tiên với tiêu đề gồm tên và lượt riêng của người đó, trong mỗi người theo thứ tự giao; đơn "Tự lấy" vào nhóm "Tự lấy"; đơn chưa có trong phương án vào nhóm "Chưa xếp ship" (sắp theo ca, mã tòa, phòng). Mỗi dòng MUST hiện nhãn tuyến đầy đủ dạng "Thành (1.2)", mã đơn, ca, tòa/phòng, khách, tóm tắt món, ghi chú, tổng tiền và "Đã thu" hoặc "Thu tiền".
 
 #### Scenario: Ngày chưa xếp ship
 - **WHEN** ngày chưa có phương án xếp ship
 - **THEN** mọi đơn giao nằm trong nhóm "Chưa xếp ship" và đơn tự lấy nằm trong nhóm "Tự lấy"
 
-### Requirement: In A4 và nhãn túi
-Màn hình Soạn hàng SHALL có nút "In A4" in trang hiện tại và nút "In nhãn túi" in nhãn cho mọi đơn không huỷ theo thứ tự danh sách giao, 2 cột × 5 hàng (10 nhãn) mỗi trang A4. Mỗi nhãn MUST có tòa/phòng, nhãn tuyến, tên khách, tóm tắt món, ghi chú, tổng tiền, "ĐÃ THU" nếu đã thu và ca. Nút "In nhãn túi" bị vô hiệu khi ngày không có đơn.
+#### Scenario: Người ship theo ưu tiên và lượt riêng
+- **WHEN** lượt ship 6h–6h15 có Lâm (ưu tiên 2, lượt riêng 1) và Thành (ưu tiên 1, lượt riêng 1), lượt 7h chỉ có Thành (lượt riêng 2)
+- **THEN** lượt 6h–6h15 hiện nhóm Thành · lượt 1 trước nhóm Lâm · lượt 1, lượt 7h hiện nhóm Thành · lượt 2
+- **AND** các dòng của Thành ở lượt 7h có nhãn "Thành (2.1)", "Thành (2.2)", …
 
-#### Scenario: In nhãn cho 12 đơn
-- **WHEN** ngày có 12 đơn không huỷ và người dùng bấm "In nhãn túi"
-- **THEN** bản in gồm 12 nhãn trên 2 trang A4
+### Requirement: In A4 và bill giao hàng
+Màn hình Soạn hàng SHALL có nút "In A4" in trang hiện tại, nút "In bill" mở PDF bill giao hàng của cả ngày và nút "In bill mới/đã sửa" mở PDF chỉ gồm đơn mới hoặc đã sửa từ lần in trước (capability `delivery-bill`). Nút "In nhãn túi" không còn. Hai nút in bill MUST bị vô hiệu khi ngày không có đơn không huỷ.
+
+#### Scenario: In bill cho 12 đơn
+- **WHEN** ngày có 12 đơn không huỷ và người dùng bấm "In bill"
+- **THEN** trình duyệt mở PDF 2 trang A4 gồm 12 bill và 8 bill trống
+
+#### Scenario: Ngày không có đơn
+- **WHEN** ngày đang xem không có đơn không huỷ
+- **THEN** nút "In bill" và "In bill mới/đã sửa" bị vô hiệu

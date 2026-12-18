@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 import { Cron, ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.controller';
+import { BillModule } from './bill/bill.controller';
 import { CatalogModule } from './catalog/catalog.controller';
 import { AuditModule } from './common/audit.service';
 import { AuthGuard } from './common/auth';
@@ -40,6 +41,7 @@ class Tasks {
     CustomersModule,
     OrdersModule,
     PrepModule,
+    BillModule,
     DispatchModule,
     ReportsModule,
     ImportModule,

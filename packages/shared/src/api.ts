@@ -84,6 +84,8 @@ export interface ShipperView {
   acceptFrom: number | null;
   active: boolean;
   color: string;
+  /** Nhãn viết tắt in bill; null = chữ cái đầu tên (`shortLabelOf`). */
+  shortLabel: string | null;
   offToday?: boolean;
 }
 

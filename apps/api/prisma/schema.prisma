@@ -126,6 +126,7 @@ model Order {
   items            OrderItem[]
   reminders        DebtReminder[]
   stops            DispatchStop[]
+  billPrint        BillPrint?
 
   @@index([date])
   @@index([customerId])
@@ -170,6 +171,7 @@ model Shipper {
   acceptFrom   Int?
   active       Boolean               @default(true)
   color        String                @default("#1976d2")
+  shortLabel   String? // nhãn viết tắt in bill (T, P, L); trống = chữ cái đầu tên
   availability ShipperAvailability[]
 }
 
@@ -218,6 +220,14 @@ model DispatchStop {
   label         String
 
   @@index([planId])
+}
+
+/// Nội dung bill đã in gần nhất của mỗi đơn, để in lại chỉ đơn mới/đã sửa.
+model BillPrint {
+  orderId   Int      @id
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  hash      String // sha256 các trường in trên bill
+  printedAt DateTime @default(now())
 }
 
 model PrepCheck {

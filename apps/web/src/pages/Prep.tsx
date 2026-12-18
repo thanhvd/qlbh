@@ -18,9 +18,10 @@ import {
 import { compareRoom, DispatchPlanView, formatVnd, OrderView, PrepView, slotLabel } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { api, isAdmin, useDay, useMe } from '../api';
+import { api, errMsg, isAdmin, useDay, useMe } from '../api';
 import { DateBar, Empty, Stat, StatRow } from '../components';
 import { useConfig } from '../data';
+import { useToast } from '../toast';
 import { itemsSummary } from './Orders';
 
 /** Gộp các ca cách ca mở lượt ≤ mergeWindow (giống thuật toán xếp ship). */
@@ -41,11 +42,11 @@ export function PrepPage() {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const [byTrip, setByTrip] = useState(false);
-  const [labels, setLabels] = useState(false);
   const { data: prep } = useQuery({ queryKey: ['prep', day], queryFn: () => api<PrepView>(`/prep/${day}`) });
   const { data: orders = [] } = useQuery({ queryKey: ['orders', day], queryFn: () => api<OrderView[]>(`/orders?date=${day}`) });
   const { data: plan } = useQuery({ queryKey: ['dispatch', day], queryFn: () => api<DispatchPlanView | null>(`/dispatch/${day}`) });
   const { data: config } = useConfig();
+  const toast = useToast();
 
   const cols = useMemo(() => {
     if (!prep) return [];
@@ -56,38 +57,58 @@ export function PrepPage() {
   const active = orders.filter((o) => o.deliveryStatus !== 'cancelled');
   const stopOf = new Map(plan?.stops.map((s) => [s.orderId, s]) ?? []);
   const shipperName = (id: number | null) => config?.shippers.find((s) => s.id === id)?.name ?? 'Chưa xếp';
+  /** Lượt ship → người ship (theo ưu tiên, kèm lượt riêng) → thứ tự giao; rồi "Chưa xếp ship", "Tự lấy". */
   const delivery = useMemo(() => {
-    const sorted = [...active].sort((a, b) => {
-      const sa = stopOf.get(a.id);
-      const sb = stopOf.get(b.id);
-      if (sa && sb) return sa.trip - sb.trip || (sa.shipperId ?? 0) - (sb.shipperId ?? 0) || sa.seq - sb.seq;
-      if (sa || sb) return sa ? -1 : 1;
-      return (a.slotMinutes ?? 9999) - (b.slotMinutes ?? 9999) || (a.locationCode ?? '').localeCompare(b.locationCode ?? '') || compareRoom(a.room, b.room);
+    const rank = (id: number | null) => config?.shippers.find((s) => s.id === id)?.priority ?? Infinity;
+    const byPlace = (a: OrderView, b: OrderView) =>
+      (a.slotMinutes ?? 9999) - (b.slotMinutes ?? 9999) || (a.locationCode ?? '').localeCompare(b.locationCode ?? '') || compareRoom(a.room, b.room);
+    const planned = active.filter((o) => !o.pickup && stopOf.has(o.id));
+    const trips = [...new Set(planned.map((o) => stopOf.get(o.id)!.trip))].sort((a, b) => a - b);
+    const sections = trips.map((trip) => {
+      const list = planned
+        .filter((o) => stopOf.get(o.id)!.trip === trip)
+        .sort((a, b) => {
+          const [sa, sb] = [stopOf.get(a.id)!, stopOf.get(b.id)!];
+          return rank(sa.shipperId) - rank(sb.shipperId) || (sa.shipperId ?? 0) - (sb.shipperId ?? 0) || sa.shipperTrip - sb.shipperTrip || sa.seq - sb.seq;
+        });
+      const groups = new Map<string, OrderView[]>();
+      for (const o of list) {
+        const s = stopOf.get(o.id)!;
+        const key = `${shipperName(s.shipperId)} · lượt ${s.shipperTrip}`;
+        groups.set(key, [...(groups.get(key) ?? []), o]);
+      }
+      const slots = plan?.trips[trip]?.slots ?? [];
+      const when = slots.length ? ` · ${slotLabel(slots[0])}${slots.length > 1 ? `–${slotLabel(slots[slots.length - 1])}` : ''}` : '';
+      return { title: `Lượt ${trip + 1}${when}`, groups: [...groups.entries()] };
     });
-    const groups = new Map<string, OrderView[]>();
-    for (const o of sorted) {
-      const s = stopOf.get(o.id);
-      const key = o.pickup ? 'Tự lấy' : s ? `Lượt ${s.trip + 1} · ${shipperName(s.shipperId)}` : 'Chưa xếp ship';
-      groups.set(key, [...(groups.get(key) ?? []), o]);
-    }
-    return [...groups.entries()];
+    for (const [title, list] of [
+      ['Chưa xếp ship', active.filter((o) => !o.pickup && !stopOf.has(o.id))],
+      ['Tự lấy', active.filter((o) => o.pickup)],
+    ] as const)
+      if (list.length) sections.push({ title, groups: [[title, [...list].sort(byPlace)]] });
+    return sections;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, plan, config]);
+
+  /** Mở PDF bill ở tab mới; lỗi (400…) thì báo trên trang. */
+  const printBills = async (changed: boolean) => {
+    const tab = window.open('', '_blank');
+    try {
+      const res = await fetch(`/api/prep/${day}/bills.pdf${changed ? '?only=changed' : ''}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank');
+    } catch (e) {
+      tab?.close();
+      toast({ message: errMsg(e), severity: 'error' });
+    }
+  };
 
   const check = async (productId: number, checked: boolean) => {
     await api(`/prep/${day}/check`, { body: { productId, checked } });
     qc.invalidateQueries({ queryKey: ['prep', day] });
   };
-
-  const printLabels = () => {
-    setLabels(true);
-    setTimeout(() => {
-      window.print();
-      setLabels(false);
-    }, 100);
-  };
-
-  if (labels) return <Labels orders={delivery.flatMap(([, l]) => l)} stopLabel={(o) => stopOf.get(o.id)?.label ?? ''} />;
 
   return (
     <Box>
@@ -96,12 +117,15 @@ export function PrepPage() {
           day={day}
           onChange={setDay}
           right={
-            <Stack direction="row" spacing={1}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Button startIcon={<PrintIcon />} onClick={() => window.print()}>
                 In A4
               </Button>
-              <Button startIcon={<PrintIcon />} variant="outlined" onClick={printLabels} disabled={!active.length}>
-                In nhãn túi
+              <Button startIcon={<PrintIcon />} variant="outlined" onClick={() => printBills(false)} disabled={!active.length}>
+                In bill
+              </Button>
+              <Button startIcon={<PrintIcon />} variant="outlined" onClick={() => printBills(true)} disabled={!active.length}>
+                In bill mới/đã sửa
               </Button>
             </Stack>
           }
@@ -177,69 +201,54 @@ export function PrepPage() {
       )}
 
       <Typography variant="h6">② Danh sách giao</Typography>
-      {delivery.map(([group, list]) => (
-        <Box key={group} sx={{ mb: 2, breakInside: 'avoid' }}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>
-            {group} · {list.length} đơn
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableBody>
-                {list.map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell sx={{ width: 80, px: 1, whiteSpace: 'nowrap' }}>
-                      {stopOf.get(o.id)?.label.replace(/^.*\(/, '(') ?? ''} {slotLabel(o.slotMinutes)}
-                      <br />
-                      <b>
-                        {o.locationCode}/{o.room}
-                      </b>
-                    </TableCell>
-                    <TableCell sx={{ px: 1 }}>
-                      <b>{o.customerName}</b>{' '}
-                      <Typography component="span" variant="caption" color="text.secondary">
-                        {o.code}
-                      </Typography>{' '}
-                      — {itemsSummary(o)}
-                      {o.note && (
-                        <Typography variant="caption" component="div" color="text.secondary">
-                          {o.note}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell align="right" sx={{ width: 90, px: 1, whiteSpace: 'nowrap' }}>
-                      {formatVnd(o.total)}
-                      <br />
-                      {o.paid ? 'Đã thu' : <b>Thu tiền</b>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
-/** Nhãn dán túi hàng: 2 cột × 5 hàng = 10 nhãn/trang A4. */
-function Labels({ orders, stopLabel }: { orders: OrderView[]; stopLabel: (o: OrderView) => string }) {
-  return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: '54mm', gap: '2mm', p: '5mm', bgcolor: '#fff' }}>
-      {orders.map((o) => (
-        <Box key={o.id} sx={{ border: '1px dashed #999', p: 1, overflow: 'hidden', breakInside: 'avoid', fontSize: 13 }}>
-          <Stack direction="row" justifyContent="space-between">
-            <b style={{ fontSize: 16 }}>
-              {o.locationCode}/{o.room}
-            </b>
-            <span>{stopLabel(o)}</span>
-          </Stack>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>{o.customerName}</div>
-          <div>{itemsSummary(o)}</div>
-          {o.note && <div style={{ fontStyle: 'italic' }}>{o.note}</div>}
-          <div style={{ marginTop: 4, fontWeight: 700 }}>
-            {formatVnd(o.total)} {o.paid ? '· ĐÃ THU' : ''} · {slotLabel(o.slotMinutes)}
-          </div>
+      {delivery.map((sec) => (
+        <Box key={sec.title} sx={{ mb: 1 }}>
+          {sec.groups[0][0] !== sec.title && (
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mt: 1 }}>
+              {sec.title}
+            </Typography>
+          )}
+          {sec.groups.map(([group, list]) => (
+            <Box key={group} sx={{ mb: 2, breakInside: 'avoid' }}>
+              <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 1 }}>
+                {group} · {list.length} đơn
+              </Typography>
+              <TableContainer component={Paper} variant="outlined">
+                <Table size="small">
+                  <TableBody>
+                    {list.map((o) => (
+                      <TableRow key={o.id}>
+                        <TableCell sx={{ width: 110, px: 1, whiteSpace: 'nowrap' }}>
+                          {stopOf.get(o.id)?.label ?? ''} {slotLabel(o.slotMinutes)}
+                          <br />
+                          <b>
+                            {o.locationCode}/{o.room}
+                          </b>
+                        </TableCell>
+                        <TableCell sx={{ px: 1 }}>
+                          <b>{o.customerName}</b>{' '}
+                          <Typography component="span" variant="caption" color="text.secondary">
+                            {o.code}
+                          </Typography>{' '}
+                          — {itemsSummary(o)}
+                          {o.note && (
+                            <Typography variant="caption" component="div" color="text.secondary">
+                              {o.note}
+                            </Typography>
+                          )}
+                        </TableCell>
+                        <TableCell align="right" sx={{ width: 90, px: 1, whiteSpace: 'nowrap' }}>
+                          {formatVnd(o.total)}
+                          <br />
+                          {o.paid ? 'Đã thu' : <b>Thu tiền</b>}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          ))}
         </Box>
       ))}
     </Box>
