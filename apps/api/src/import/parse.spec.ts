@@ -155,3 +155,22 @@ describe('mã đơn (cột "Mã đơn")', () => {
     expect(a.warnings).toEqual([{ file: 'orders', row: 2, message: 'Thiếu mã đơn — cấp mã mới nếu đơn chưa có mã' }]);
   });
 });
+
+describe('sửa lỗi nhập', () => {
+  it('#6: SL không hợp lệ và không có điều chỉnh → bỏ dòng, không tạo đơn 0đ', () => {
+    const a = analyze({ orders: ['Ngày,Khách,Món,SL,Đơn giá,± Điều chỉnh', '20/11/2026,Lan,Cánh gà,,25,', '20/11/2026,Mai,Cánh gà,abc,25,10'].join('\n') });
+    expect(a.orders.map((o) => [o.name, o.items.length, o.adjustment])).toEqual([['Mai', 0, 10000]]);
+    expect(a.ledgerRows).toBe(1);
+    expect(a.warnings.map((w) => [w.row, w.message])).toEqual([
+      [2, '"Cánh gà": số lượng "" không hợp lệ — bỏ qua dòng'],
+      [3, '"Cánh gà": số lượng "abc" không hợp lệ — bỏ dòng món, giữ điều chỉnh 10000đ'],
+    ]);
+  });
+  it('#8: "Kiểu ngày" áp cả cho BẢNG GIÁ', () => {
+    const prices = 'Tên món,Giá bán,Áp dụng từ ngày\nCánh gà,25000,01/10/2026';
+    expect(analyze({ prices }).products[0].effectiveFrom).toBe('2026-01-10'); // tự nhận: không phân biệt được → m/d
+    const a = analyze({ prices, dateFormat: 'dmy' });
+    expect(a.dateFormat.prices).toBe('dmy');
+    expect(a.products[0].effectiveFrom).toBe('2026-10-01');
+  });
+});

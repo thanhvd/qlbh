@@ -136,6 +136,7 @@ model Order {
   debtNote         String?
   pickup           Boolean        @default(false)
   importKey        String?        @unique
+  importedVersion  Int? // version sau lần nhập sheet gần nhất; khác version = đã sửa trong app
   version          Int            @default(1)
   createdById      Int?
   createdAt        DateTime       @default(now())

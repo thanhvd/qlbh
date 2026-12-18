@@ -34,7 +34,7 @@ Trạng thái: **Đúng** = làm như doc · **Khác** = làm nhưng khác doc �
 | 3 | **Người ship chưa có nhãn ngắn (T/P/L) và bill chưa sắp theo người ship → lượt.thứ tự.** Nhãn tuyến dùng tên đầy đủ; danh sách giao ở Chuẩn bị sắp theo id người ship (#28). | §4, §8 | Cần cho việc cắt bill giao thẳng từng người. |
 | 4 | **Bảo mật mới làm một phần.** Khoá đăng nhập theo tài khoản, chưa theo IP; admin không mở khoá được (#5); thông báo khoá lộ SĐT (#14); người ship gọi được API danh mục và cấu hình (#15); socket gửi sự kiện cho mọi client (#16). | §2, §11 | Đã làm trong #37 (giới hạn theo IP, #5, #14, #16); #15 đóng theo doc |
 | 5 | **Audit và xoá mềm mới làm một phần.** "Xếp lại" và xoá tòa không ghi audit (#22, #23); cập nhật lại giá không lưu giá cũ; xoá mức giá, gộp món, gộp khách là xoá cứng. | §11 | Đã làm trong #37 |
-| 6 | **Chạy song song với sheet bị ảnh hưởng bởi #1.** Nhập lại ghi đè trạng thái và ghi chú đã sửa trong app. | §10 | Doc yêu cầu dùng song song 1 tuần và chạy lại script nhiều lần. |
+| 6 | **Chạy song song với sheet bị ảnh hưởng bởi #1.** Nhập lại ghi đè trạng thái và ghi chú đã sửa trong app. | §10 | Đã sửa (#1): đơn đã sửa/xoá trong app được giữ bản app khi nhập lại và liệt kê cho admin. |
 
 ## Kế hoạch đóng khoảng trống
 
@@ -279,19 +279,19 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 10 | Khách: tạo từ cặp (tên, tòa, phòng); gợi ý gộp tên gần giống, tên còn lại thành alias | Đúng | `import` | Gợi ý mọi tên khác nhau cùng tòa+phòng (không đo độ giống); admin chọn/đổi tên giữ; tên khác vào `aliases` |
 | 10 | Đơn: gom dòng cùng (ngày, ca, khách, tòa, phòng) thành một đơn | Đúng | `import` | Khoá nhập `ngày\|ca\|khách\|tòa\|phòng`, ca chuẩn hoá thành phút |
 | 10 | Đơn giá, lãi lấy đúng giá trị sheet, không tính lại | Đúng | `import` | Thành tiền/lãi dòng = cột sheet trừ điều chỉnh; chỉ tính SL × giá khi cột trống |
-| 10 | ± Điều chỉnh chuyển vào điều chỉnh của đơn | Đúng | `import` | Kể cả dòng chỉ có điều chỉnh / SL hỏng; dòng SL hỏng không điều chỉnh tạo đơn 0đ (issue #6) |
+| 10 | ± Điều chỉnh chuyển vào điều chỉnh của đơn | Đúng | `import` | Kể cả dòng chỉ có điều chỉnh / SL hỏng; dòng SL hỏng không điều chỉnh bị bỏ qua kèm cảnh báo |
 | 10 | Ca dạng text ("6h30") → giờ | Đúng | `import` | `parseSlot`; không đọc được thì cảnh báo "Không đọc được ca" |
 | 10 | Trạng thái Đã giao / Đã thu tiền lấy từ cột O, P | Đúng | `import` | Nhận theo tên cột (hoặc vị trí mặc định nếu không có tiêu đề); TRUE/x/✓/có… |
-| 10 | Đối chiếu doanh thu, lãi từng ngày với SỔ ĐƠN, lệch 0đ | Đúng | `import` | `reconcile()`; app cộng cả đơn nhập tay cùng ngày nên có thể báo lệch giả (issue #9) |
+| 10 | Đối chiếu doanh thu, lãi từng ngày với SỔ ĐƠN, lệch 0đ | Đúng | `import` | `reconcile()`; phía app chỉ cộng đơn nhập từ sheet (có `importKey`), bỏ đơn nhập tay |
 | 10 | Báo cáo đối chiếu xuất ra cho admin xem | Đúng | `import` | Hiện bảng trên màn hình Nhập, tô đỏ ngày lệch; không có nút tải file đối chiếu |
 | 10 | "Đã thu tiền" theo màu nền sheet cũ, THU NỢ ghi nhắc | Đúng | — | Làm trên Google Sheet trước khi chuyển; app chỉ đọc cột đã chuẩn hoá |
 | 10 | THU NỢ khớp đơn theo khoá ngày\|khách\|tòa\|phòng | Đúng | `import` | Đúng khoá doc nhưng một dòng nợ áp mọi đơn của khách trong ngày, nhân bản lần nhắc (issue #2) |
 | 10 | Đã thu nếu tick ở SỔ ĐƠN hoặc THU NỢ | Đúng | `import` | `paidVia = debt` nếu qua THU NỢ (ngày thu từ sheet), ngược lại `delivery` |
 | 10 | Số lần nhắc, ngày nhắc, ngày thu, ghi chú → trường nợ của đơn | Đúng | `import` | `reminderCount`, `paidAt`, `debtNote`; có ngày nhắc mà số lần trống coi là 1 lần |
 | 10 | Mỗi lần nhắc cũ tạo một dòng lịch sử, ngày trống nếu sheet không ghi | Đúng | `import` | `debtReminder` kênh `sheet`; chỉ lần cuối có ngày (ngày nhắc gần nhất) |
-| 10 | Tổng còn nợ app bằng ô "Tổng còn nợ" của THU NỢ | Đúng | `import` | Admin tự gõ con số vào ô trên màn hình Nhập; app so với `debtSummary().totalOwing` |
+| 10 | Tổng còn nợ app bằng ô "Tổng còn nợ" của THU NỢ | Đúng | `import` | Admin tự gõ con số vào ô trên màn hình Nhập; app so với tổng còn nợ của các đơn nhập từ sheet (bỏ đơn nhập tay) |
 | 10 | Script nhập chạy lại nhiều lần (idempotent) | Đúng | `import` | Upsert theo khoá nhập, không tạo trùng; 1 transaction ≤ 120s, có audit |
-| 10 | Chạy song song 1 tuần: nhập đơn trên app, sheet giữ để so sánh | Một phần | `import` | Nhập lại ghi đè trạng thái/ghi chú/điều chỉnh đã sửa trong app cho đơn trùng khoá (issue #1); khoá sheet chỉ xem là việc tay |
+| 10 | Chạy song song 1 tuần: nhập đơn trên app, sheet giữ để so sánh | Đúng | `import` | Nhập lại chỉ ghi đè đơn chưa sửa trong app; đơn đã sửa/xoá trong app giữ bản app và được liệt kê; khoá sheet chỉ xem là việc tay |
 
 ## §11. Yêu cầu phi chức năng
 

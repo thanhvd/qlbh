@@ -392,9 +392,9 @@ export class OrdersService {
     return this.views(where, [{ date: 'asc' }, { id: 'asc' }]);
   }
 
-  async debtSummary(): Promise<DebtSummary> {
+  async debtSummary(where: Prisma.OrderWhereInput = {}): Promise<DebtSummary> {
     const rows = await this.prisma.order.findMany({
-      where: { deletedAt: null, ...this.owingWhere() },
+      where: { ...where, deletedAt: null, ...this.owingWhere() },
       select: { total: true, customerId: true, reminderCount: true },
     });
     return {

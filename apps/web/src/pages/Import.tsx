@@ -52,8 +52,11 @@ interface Preview {
 interface CommitResult {
   products: number;
   prices: number;
+  pricesUpdated: number;
   customers: number;
   orders: number;
+  kept: number;
+  keptOrders: { file: string; row: number; message: string }[];
   reminders: number;
   locations: number;
   reconciliation: {
@@ -267,11 +270,23 @@ export function ImportPage() {
       {result && (
         <Box sx={{ mt: 3 }}>
           <Alert severity={result.reconciliation.ok ? 'success' : 'error'} sx={{ mb: 1 }}>
-            {result.reconciliation.ok ? 'Đối chiếu khớp 100%.' : 'Đối chiếu CÓ SAI LỆCH — xem các dòng tô đỏ.'} Món mới {result.products}, giá {result.prices}, khách mới{' '}
-            {result.customers}, đơn {result.orders}, lần nhắc {result.reminders}, điểm giao mới {result.locations}.
+            {result.reconciliation.ok ? 'Đối chiếu khớp 100%.' : 'Đối chiếu CÓ SAI LỆCH — xem các dòng tô đỏ.'} Món mới {result.products}, giá mới {result.prices}, giá cập nhật{' '}
+            {result.pricesUpdated}, khách mới {result.customers}, đơn {result.orders}, đơn giữ bản app {result.kept}, lần nhắc {result.reminders}, điểm giao mới{' '}
+            {result.locations}.
             {result.reconciliation.owing &&
               ` Còn nợ: sheet ${formatVnd(result.reconciliation.owing.expected)} / app ${formatVnd(result.reconciliation.owing.actual)}.`}
           </Alert>
+          {result.kept > 0 && (
+            <Alert severity="warning" sx={{ mb: 1 }}>
+              <Box component="ul" sx={{ m: 0, pl: 2, maxHeight: 160, overflow: 'auto' }}>
+                {result.keptOrders.map((w, i) => (
+                  <li key={i}>
+                    {w.file} dòng {w.row}: {w.message}
+                  </li>
+                ))}
+              </Box>
+            </Alert>
+          )}
           <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 420 }}>
             <Table size="small" stickyHeader>
               <TableHead>

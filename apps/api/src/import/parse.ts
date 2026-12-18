@@ -340,7 +340,7 @@ export interface AnalyzeInput {
 }
 
 export interface Analysis {
-  dateFormat: { orders: DateFormat | null; debts: DateFormat | null };
+  dateFormat: { prices: DateFormat | null; orders: DateFormat | null; debts: DateFormat | null };
   moneyMultiplier: { prices: number | null; orders: number | null };
   priceRows: PriceRow[];
   orders: ImportOrder[];
@@ -354,15 +354,15 @@ export interface Analysis {
   firstDate: string | null;
 }
 
-function parsePrices(text: string, override: number | undefined, warnings: ImportWarning[]) {
+function parsePrices(text: string, fmtOverride: DateFormat | undefined, override: number | undefined, warnings: ImportWarning[]) {
   const rows = parseCsv(text);
   const { start, col, hasHeader } = locateColumns(rows, PRICE_COLS);
   if (!hasHeader || col.name < 0 || col.price < 0) {
     warnings.push({ file: 'prices', row: 1, message: 'Không thấy cột "Món" và "Giá bán" trong BẢNG GIÁ' });
-    return { rows: [] as PriceRow[], multiplier: null };
+    return { rows: [] as PriceRow[], multiplier: null, fmt: null };
   }
   // Kiểu ngày đoán theo cả cột (một ô "01/10" đứng riêng thì không phân biệt được dd/mm hay mm/dd).
-  const dateFmt = detectDateFormat(rows.slice(start).map((r) => cellOf(r, col.effectiveFrom)).filter(Boolean));
+  const dateFmt = fmtOverride ?? detectDateFormat(rows.slice(start).map((r) => cellOf(r, col.effectiveFrom)).filter(Boolean));
   const raw = rows.slice(start).map((r, i) => ({
     row: start + i + 1,
     r,
@@ -389,12 +389,11 @@ function parsePrices(text: string, override: number | undefined, warnings: Impor
       profit,
       unit: cellOf(x.r, col.unit),
       group: cellOf(x.r, col.group),
-      // BẢNG GIÁ ghi ngày kiểu dd/mm/yyyy.
       effectiveFrom: eff ? parseDate(eff, dateFmt) : null,
       inactive: parseBool(cellOf(x.r, col.inactive)),
     });
   }
-  return { rows: out, multiplier: k };
+  return { rows: out, multiplier: k, fmt: dateFmt };
 }
 
 function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverride: number | undefined, warnings: ImportWarning[]) {
@@ -436,6 +435,12 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
       continue;
     }
     prev = { date, ca, name, toa, phong };
+    const qty = parseQty(cellOf(r, col.qty));
+    if (product && !adjustment && (qty == null || qty <= 0)) {
+      // Không có gì để nhập: bỏ cả dòng, không tạo đơn rỗng 0đ.
+      warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ qua dòng` });
+      continue;
+    }
     count++;
     const addr = normalizeAddress(toa, phong);
     const key = orderKey(date, ca, name, addr.locationCode, addr.room);
@@ -489,7 +494,6 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
       o.sheetProfit += round(profitIn ?? rowAdj);
       continue;
     }
-    const qty = parseQty(cellOf(r, col.qty));
     if (qty == null || qty <= 0) {
       // Bỏ dòng món nhưng vẫn giữ điều chỉnh của dòng (sheet vẫn cộng vào Thành tiền).
       warnings.push({ file: 'orders', row, message: `"${product}": số lượng "${cellOf(r, col.qty)}" không hợp lệ — bỏ dòng món, giữ điều chỉnh ${rowAdj}đ` });
@@ -607,7 +611,7 @@ export function canonicalName(name: string, locationCode: string | null, room: s
 
 export function analyze(input: AnalyzeInput): Analysis {
   const warnings: ImportWarning[] = [];
-  const prices = input.prices ? parsePrices(input.prices, input.moneyMultiplier, warnings) : null;
+  const prices = input.prices ? parsePrices(input.prices, input.dateFormat, input.moneyMultiplier, warnings) : null;
   const ledger = input.orders ? parseLedger(input.orders, input.dateFormat, input.moneyMultiplier, warnings) : null;
   const debts = input.debts ? parseDebts(input.debts, input.dateFormat, warnings) : null;
   const orders = ledger?.orders ?? [];
@@ -626,7 +630,7 @@ export function analyze(input: AnalyzeInput): Analysis {
     for (const o of matched ?? []) debtByOrder.set(o.key, d);
   }
   return {
-    dateFormat: { orders: ledger?.fmt ?? null, debts: debts?.fmt ?? null },
+    dateFormat: { prices: prices?.fmt ?? null, orders: ledger?.fmt ?? null, debts: debts?.fmt ?? null },
     moneyMultiplier: { prices: prices?.multiplier ?? null, orders: ledger?.multiplier ?? null },
     priceRows: prices?.rows ?? [],
     orders,
