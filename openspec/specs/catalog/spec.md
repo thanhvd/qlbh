@@ -1,0 +1,101 @@
+# catalog Specification
+
+## Purpose
+Quản lý danh mục món (tên, nhóm, đơn vị tính) và bảng giá có lịch sử theo ngày áp dụng, gồm giá Lẻ và giá Sỉ, lãi/ĐVT và giá vốn. Cung cấp cách tra giá hiệu lực tại một ngày cho việc tính tiền đơn hàng.
+
+## Requirements
+
+### Requirement: Quản lý món
+Hệ thống SHALL cho phép admin tạo món (`POST /products`) và sửa thông tin món (`PATCH /products/:id`: tên, nhóm, đơn vị, cho bán số lượng lẻ, đang bán, ghi chú, thứ tự). Khi tạo món, hệ thống MUST kèm một mức giá đầu tiên, MUST từ chối tên món trùng với món đã có (so sánh không phân biệt hoa thường, sau khi cắt khoảng trắng hai đầu) và SHALL dùng giá trị mặc định: nhóm `""`, đơn vị `phần`, không cho số lượng lẻ. Mọi thay đổi SHALL được ghi audit và phát sự kiện realtime `catalog`.
+
+#### Scenario: Tạo món trùng tên
+- **WHEN** admin tạo món "ngô nếp" trong khi đã có món "Ngô nếp"
+- **THEN** hệ thống trả lỗi 400 `Đã có món "Ngô nếp"` và không tạo món
+
+#### Scenario: Người không phải admin tạo món
+- **WHEN** người dùng vai trò `entry` gọi `POST /products`
+- **THEN** hệ thống từ chối với lỗi 403 "Không có quyền"
+
+### Requirement: Danh sách món kèm giá hiệu lực
+Hệ thống SHALL trả danh sách món (`GET /products?date=YYYY-MM-DD`) kèm giá Lẻ hiệu lực tại `date` (mặc định hôm nay theo giờ Asia/Ho_Chi_Minh), sắp xếp theo thứ tự (`sortOrder`), nhóm, rồi tên. Món ngừng bán (`active = false`) MUST bị ẩn trừ khi gọi với `all=1`. Mỗi món SHALL có `price`, `profit`, `profitPct = round(profit / price × 1000) / 10` (một chữ số thập phân), và `wholesalePrice`/`wholesaleProfit` chỉ khi món có ít nhất một dòng giá Sỉ (ngược lại là null).
+
+#### Scenario: Món chỉ có giá Lẻ
+- **WHEN** món có giá Lẻ 14.000đ, lãi 5.000đ hiệu lực tại ngày tra và không có dòng giá Sỉ nào
+- **THEN** món được trả với `price = 14000`, `profit = 5000`, `profitPct = 35.7`, `wholesalePrice = null`
+
+#### Scenario: Món ngừng bán
+- **WHEN** gọi `GET /products` không có `all=1`
+- **THEN** các món có `active = false` không nằm trong kết quả
+
+### Requirement: Bảng giá có lịch sử theo ngày áp dụng
+Mỗi mức giá SHALL gồm mức giá (`retail` = Lẻ hoặc `wholesale` = Sỉ), ngày áp dụng, giá bán và lãi/ĐVT (số nguyên đồng). Hệ thống MUST không cho hai mức giá cùng món, cùng loại, cùng ngày áp dụng. Khi thêm giá (`POST /products/:id/prices`, chỉ admin) không ghi loại hoặc ngày, hệ thống SHALL dùng loại Lẻ và ngày hôm nay (giờ Việt Nam). Chi tiết món (`GET /products/:id`) SHALL trả toàn bộ lịch sử giá, sắp theo loại rồi ngày áp dụng giảm dần.
+
+#### Scenario: Thêm giá trùng ngày
+- **WHEN** admin thêm giá Lẻ cho món A áp dụng 20/11/2026 trong khi món A đã có giá Lẻ áp dụng 20/11/2026
+- **THEN** hệ thống trả lỗi 400 "Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng"
+
+### Requirement: Nhập lãi hoặc giá vốn và kiểm tra mức giá
+Khi tạo món hoặc thêm giá, người nhập SHALL được ghi lãi/ĐVT hoặc giá vốn; nếu chỉ có giá vốn, hệ thống MUST tính `lãi = giá bán − giá vốn` và chỉ lưu giá bán và lãi. Thiếu cả hai, hệ thống MUST trả lỗi "Cần nhập lãi hoặc giá vốn". Hệ thống MUST chặn mức giá có giá bán ≤ 0 ("Giá bán phải > 0") hoặc lãi lớn hơn giá bán ("Lãi không được lớn hơn giá bán"). Màn hình món SHALL hiển thị % lãi và cảnh báo (không chặn) khi % lãi < 10% hoặc > 80%.
+
+#### Scenario: Nhập theo giá vốn
+- **WHEN** admin thêm giá bán 20.000đ với giá vốn 12.000đ
+- **THEN** mức giá được lưu với lãi/ĐVT 8.000đ
+
+#### Scenario: Lãi lớn hơn giá bán
+- **WHEN** admin thêm giá bán 10.000đ với lãi 12.000đ
+- **THEN** hệ thống trả lỗi 400 "Lãi không được lớn hơn giá bán" và không lưu
+
+#### Scenario: Cảnh báo % lãi thấp
+- **WHEN** admin nhập giá bán 50.000đ, lãi 4.000đ trên màn hình món
+- **THEN** màn hình hiện "% lãi thấp (8%)" nhưng vẫn cho lưu
+
+### Requirement: Tra giá hiệu lực
+Giá hiệu lực của một món tại một ngày SHALL là dòng giá cùng loại có ngày áp dụng lớn nhất nhưng không sau ngày đó. Khi tra giá Sỉ mà món không có giá Sỉ hiệu lực, hệ thống MUST dùng giá Lẻ hiệu lực. Khi không có giá Lẻ hiệu lực, kết quả MUST là không có giá.
+
+#### Scenario: Giá đổi giữa kỳ
+- **WHEN** món có giá Lẻ 12.000đ áp dụng từ 01/11 và 14.000đ áp dụng từ 15/11, tra giá ngày 14/11
+- **THEN** giá hiệu lực là 12.000đ
+
+#### Scenario: Khách sỉ, món chưa có giá Sỉ
+- **WHEN** tra giá Sỉ cho món chỉ có giá Lẻ hiệu lực 14.000đ
+- **THEN** giá hiệu lực là giá Lẻ 14.000đ
+
+#### Scenario: Ngày trước mọi mức giá
+- **WHEN** tra giá Lẻ tại ngày trước ngày áp dụng sớm nhất của món
+- **THEN** kết quả là không có giá
+
+### Requirement: Cập nhật lại giá các đơn đã tạo
+Khi thêm giá với `repriceOrders = true`, hệ thống SHALL áp giá mới cho các dòng đơn chưa xoá của món đó có ngày giao từ ngày áp dụng đến trước ngày áp dụng kế tiếp cùng loại (nếu có), trong cùng transaction với việc tạo giá. Với giá Sỉ chỉ xét đơn của khách mức Sỉ; với giá Lẻ, nếu món có bất kỳ dòng giá Sỉ nào thì loại trừ khách mức Sỉ, ngược lại xét mọi khách. Mỗi dòng bị đổi MUST được tính lại thành tiền/lãi, và tổng tiền/lãi của đơn MUST được tính lại (cộng điều chỉnh ±) kèm tăng `version`. `GET /products/:id/reprice-impact?tier=&from=` SHALL trả số dòng sẽ bị đổi. Màn hình món SHALL chỉ hỏi xác nhận khi ngày áp dụng trước hôm nay và có ít nhất một dòng bị ảnh hưởng; không cập nhật thì đơn cũ giữ giá đã chốt.
+
+#### Scenario: Áp giá mới về quá khứ
+- **WHEN** admin thêm giá Lẻ 15.000đ áp dụng từ 10/11, món có giá kế tiếp từ 20/11, và chọn cập nhật lại đơn
+- **THEN** các dòng đơn của món đó ngày 10/11–19/11 (khách không phải Sỉ nếu món có giá Sỉ) được đổi sang đơn giá 15.000đ và tổng đơn được tính lại
+
+#### Scenario: Không cập nhật đơn cũ
+- **WHEN** admin thêm giá áp dụng về quá khứ và chọn giữ giá cũ
+- **THEN** các đơn đã tạo giữ nguyên đơn giá và lãi đã chốt
+
+### Requirement: Xoá mức giá
+Hệ thống SHALL cho admin xoá một mức giá (`DELETE /products/prices/:priceId`). Việc xoá MUST không đổi đơn giá đã chốt trong các đơn đã tạo.
+
+#### Scenario: Xoá mức giá đã dùng
+- **WHEN** admin xoá mức giá mà nhiều đơn đã dùng
+- **THEN** mức giá biến mất khỏi lịch sử giá và các đơn đó giữ nguyên tiền/lãi
+
+### Requirement: Ghép món
+Hệ thống SHALL cho admin ghép hai món khác nhau (`POST /products/merge` với `keepId`, `mergeId`) trong một transaction: mọi dòng đơn của món bị ghép chuyển sang món giữ lại; mỗi mức giá của món bị ghép chuyển sang món giữ lại, trừ khi món giữ lại đã có mức giá cùng loại cùng ngày áp dụng thì mức giá đó bị xoá; dữ liệu soạn hàng của món bị ghép bị xoá; rồi món bị ghép bị xoá. Hệ thống MUST từ chối khi hai id trùng nhau.
+
+#### Scenario: Ghép hai món trùng ngày giá
+- **WHEN** admin ghép món B vào món A, cả hai đều có giá Lẻ áp dụng 01/11
+- **THEN** giá Lẻ 01/11 của A được giữ, giá 01/11 của B bị bỏ, các mức giá khác của B chuyển sang A, và món B bị xoá
+
+#### Scenario: Chọn cùng một món
+- **WHEN** admin gọi ghép với `keepId` bằng `mergeId`
+- **THEN** hệ thống trả lỗi 400 "Chọn hai món khác nhau"
+
+### Requirement: Ẩn lãi và giá vốn với người không phải admin
+Hệ thống MUST xoá khỏi mọi response API gửi cho người dùng không có vai trò `admin` các khoá có chứa `profit` hoặc `cost` (không phân biệt hoa thường), ví dụ `profit`, `unitProfit`, `wholesaleProfit`, `profitPct`. File tải về (stream) không bị lọc.
+
+#### Scenario: Người nhập đơn xem danh sách món
+- **WHEN** người dùng vai trò `entry` gọi `GET /products`
+- **THEN** response có `price`, `wholesalePrice` nhưng không có `profit`, `profitPct`, `wholesaleProfit`

@@ -1,0 +1,57 @@
+# realtime Specification
+
+## Purpose
+Đẩy thông báo "dữ liệu đã đổi" qua socket.io để mọi máy đang mở app tự làm mới dữ liệu mà không cần tải lại trang. Thông báo chỉ mang chủ đề và ngày, không mang dữ liệu.
+
+## Requirements
+
+### Requirement: Kết nối socket có xác thực
+Hệ thống SHALL mở cổng socket.io tại đường dẫn `/socket.io`. Khi client kết nối, hệ thống MUST đọc cookie phiên `sid` trong handshake theo cùng quy tắc với HTTP và ngắt kết nối ngay nếu không có phiên hợp lệ. Web SHALL chỉ kết nối khi đã đăng nhập (transport `websocket`, dự phòng `polling`) và ngắt khi đăng xuất.
+
+#### Scenario: Kết nối không có phiên
+- **WHEN** client kết nối socket không kèm cookie phiên hợp lệ
+- **THEN** server ngắt kết nối
+
+#### Scenario: Kết nối khi đã đăng nhập
+- **WHEN** người dùng đã đăng nhập mở web
+- **THEN** web giữ một kết nối socket tới `/socket.io`
+
+### Requirement: Sự kiện changed
+Hệ thống SHALL phát sự kiện `changed` tới mọi client đang kết nối với payload `{ topic, date }`, trong đó `topic` thuộc `orders`, `debts`, `dispatch`, `catalog`, `config` và `date` là ngày bị ảnh hưởng (YYYY-MM-DD) hoặc `null`. Payload MUST NOT chứa dữ liệu nghiệp vụ.
+
+#### Scenario: Payload không có ngày
+- **WHEN** một thay đổi không gắn với ngày cụ thể được phát
+- **THEN** payload có `date` là `null`
+
+### Requirement: Nguồn phát theo chủ đề
+Sau khi ghi thành công, hệ thống SHALL phát:
+- `orders` + `debts` (kèm ngày đơn) khi tạo, sửa, đổi trạng thái/thu tiền, xoá đơn; khi sửa đơn đổi ngày MUST phát cho cả ngày cũ và ngày mới;
+- `debts` + `orders` (không ngày) khi tăng/giảm số lần nhắc nợ hoặc tạo tin đòi tiền;
+- `orders` (kèm ngày) khi tick soạn hàng, chốt sổ hoặc mở lại ngày;
+- `dispatch` + `orders` (kèm ngày) khi xếp ship hoặc kéo-thả; `dispatch` (kèm ngày) khi bỏ ghim hoặc "Chốt & gửi";
+- `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món;
+- `config` khi lưu/xoá tòa, lưu ca, lưu người ship, lưu tham số xếp ship, tạo/sửa khách; `config` kèm ngày khi đặt lịch nghỉ người ship; `config` + `orders` khi ghép khách;
+- `orders`, `catalog`, `debts` (và `config` nếu có tạo tòa mới) khi nhập dữ liệu Google Sheet.
+
+#### Scenario: Sửa đơn sang ngày khác
+- **WHEN** người dùng sửa đơn ngày 2026-11-20 sang ngày 2026-11-21
+- **THEN** server phát `orders` và `debts` cho cả 2026-11-20 và 2026-11-21
+
+#### Scenario: Chốt & gửi tuyến
+- **WHEN** admin chốt xếp ship ngày 2026-11-20
+- **THEN** server phát `changed` với `topic` `dispatch` và `date` "2026-11-20"
+
+#### Scenario: Lưu người dùng
+- **WHEN** admin lưu người dùng qua `POST /api/config/users`
+- **THEN** không có sự kiện `changed` nào được phát
+
+### Requirement: Web làm mới dữ liệu khi nhận sự kiện
+Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product; `config` → config, customers, dispatch. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
+
+#### Scenario: Máy khác tạo đơn
+- **WHEN** máy A tạo đơn và máy B đang mở Sổ đơn
+- **THEN** máy B tải lại danh sách đơn và tổng ngày
+
+#### Scenario: Mất mạng rồi có lại
+- **WHEN** socket kết nối lại sau khi mất mạng
+- **THEN** web tải lại toàn bộ dữ liệu đang hiển thị
