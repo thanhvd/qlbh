@@ -17,7 +17,7 @@
 ## 3. Deploy lên VPS
 
 - [x] 3.1 Clone `git@github.com:thanhvd/qlbh.git` vào `~/qlbh-prod`; kiểm tra `git -C ~/qlbh-prod log -1` trùng commit ở 2.2
-- [ ] 3.2 Tạo `~/qlbh-prod/infra/.env` (chmod 600) với `POSTGRES_PASSWORD`, `BACKUP_PASSPHRASE` sinh ngẫu nhiên, `ADMIN_PHONE`/`ADMIN_PIN` do người dùng cung cấp; đưa `BACKUP_PASSPHRASE` cho người dùng lưu vào trình quản lý mật khẩu; kiểm tra `stat -c %a` = 600
+- [x] 3.2 Tạo `~/qlbh-prod/infra/.env` (chmod 600) với `POSTGRES_PASSWORD`, `BACKUP_PASSPHRASE` sinh ngẫu nhiên, `ADMIN_PHONE`/`ADMIN_PIN` do người dùng cung cấp; đưa `BACKUP_PASSPHRASE` cho người dùng lưu vào trình quản lý mật khẩu; kiểm tra `stat -c %a` = 600
 - [x] 3.3 Chạy `./infra/deploy.sh` trong `~/qlbh-prod`; kiểm tra `docker compose -p qlbh ps` cả 4 service chạy, `api` healthy, và `docker ps --filter label=com.docker.compose.project=qlbh --format '{{.Ports}}'` không có cổng nào publish ra host
 - [x] 3.4 Chạy seed `docker compose -f infra/docker-compose.yml exec api node prisma/seed.js`; kiểm tra từ một container trên `proxy-net` rằng `http://qlbh-web/api/auth/me` trả 401 và `http://qlbh-web/` trả `index.html`
 
@@ -31,8 +31,8 @@
 - [x] 5.1 Kiểm tra định tuyến theo spec `hosting`: `/api/auth/me` → 401; `/orders` → 200 `index.html` `Cache-Control: no-cache`; một file `/assets/*` thật → `immutable`; `/assets/khong-co.js` → 404
 - [ ] 5.2 Đăng nhập bằng tài khoản admin seed trên `https://qlbh.thanhvu.work`, đổi PIN, rồi xoá `ADMIN_PIN` khỏi `.env`; kiểm tra socket nâng cấp WebSocket (log API có kết nối socket, hoặc DevTools thấy `101 Switching Protocols`) và sửa dữ liệu ở tab này thì tab khác tự cập nhật
 - [x] 5.3 Kiểm tra IP client thật theo spec `auth`: đăng nhập sai một lần qua HTTPS, xem trong log API/bộ đếm rằng IP ghi nhận là IP public của máy gửi, không phải `172.18.x.x`; gửi kèm `X-Forwarded-For: 9.9.9.9` vẫn ghi đúng IP thật, kể cả khi vào qua IPv6 (nguồn là gateway `proxy-net`)
-- [ ] 5.4 Chạy backup thủ công `docker compose -f infra/docker-compose.yml exec backup backup.sh`, rồi `./infra/restore.sh --test <file>`; kiểm tra có file `.sql.gz.gpg` mới, `last-status` báo thành công và lệnh thử khôi phục in số dòng các bảng
-- [ ] 5.5 Thử quay lui: `./infra/deploy.sh rollback` hai lần (đi và về) sau một lần deploy lại; kiểm tra app vẫn chạy và trả 200 sau mỗi lần
+- [x] 5.4 Chạy backup thủ công `docker compose -f infra/docker-compose.yml exec backup backup.sh`, rồi `./infra/restore.sh --test <file>`; kiểm tra có file `.sql.gz.gpg` mới, `last-status` báo thành công và lệnh thử khôi phục in số dòng các bảng
+- [x] 5.5 Thử quay lui: `./infra/deploy.sh rollback` hai lần (đi và về) sau một lần deploy lại; kiểm tra app vẫn chạy và trả 200 sau mỗi lần
 
 ## Workflow follow-up
 
