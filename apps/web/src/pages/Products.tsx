@@ -231,6 +231,15 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
             </Stack>
             <FormControlLabel control={<Checkbox checked={!!edit.allowDecimal} onChange={(e) => setEdit({ ...edit, allowDecimal: e.target.checked })} />} label="Cho phép số lượng lẻ (0,5 kg)" />
             <SubUnitFields unit={edit.unit ?? ''} subUnit={edit.subUnit ?? null} factor={edit.subUnitFactor ?? null} set={(v) => setEdit({ ...edit, ...v })} />
+            <TextField
+              label="Hạn dùng (ngày)"
+              type="number"
+              helperText="Tự điền HSD khi nhập/nấu. Để trống nếu không hết hạn."
+              value={edit.shelfLifeDays ?? ''}
+              onChange={(e) => setEdit({ ...edit, shelfLifeDays: e.target.value === '' ? null : Number(e.target.value) })}
+              slotProps={{ htmlInput: { min: 0, step: 1 } }}
+              sx={{ width: 220 }}
+            />
             <TextField label="Ghi chú" value={edit.note ?? ''} onChange={(e) => setEdit({ ...edit, note: e.target.value })} />
           </Stack>
         ) : (
@@ -238,7 +247,8 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
             <Typography>
               {p.group || 'Chưa phân nhóm'} · ĐVT {p.unit}
               {p.allowDecimal ? ' · bán lẻ số lượng' : ''}
-              {p.subUnit && p.subUnitFactor != null && ` · 1 ${p.subUnit} = ${p.subUnitFactor.toLocaleString('vi-VN')} ${p.unit}`} · {p.active ? 'Đang bán' : 'Ngừng bán'}
+              {p.subUnit && p.subUnitFactor != null && ` · 1 ${p.subUnit} = ${p.subUnitFactor.toLocaleString('vi-VN')} ${p.unit}`}
+              {p.shelfLifeDays != null && ` · hạn dùng ${p.shelfLifeDays} ngày`} · {p.active ? 'Đang bán' : 'Ngừng bán'}
             </Typography>
             <Typography>
               Giá hiện tại: <b>{formatVnd(p.price)}</b>

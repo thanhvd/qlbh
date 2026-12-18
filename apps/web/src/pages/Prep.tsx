@@ -212,6 +212,8 @@ export function PrepPage() {
                 <TableCell padding="checkbox">Soạn</TableCell>
                 <TableCell>Món</TableCell>
                 <TableCell align="right">Tổng</TableCell>
+                <TableCell align="right">Tồn</TableCell>
+                <TableCell align="right">Cần nấu thêm</TableCell>
                 {cols.map((c) => (
                   <TableCell key={c.label} align="right">
                     {c.label}
@@ -230,6 +232,12 @@ export function PrepPage() {
                   <TableCell sx={{ textDecoration: p.checked ? 'line-through' : undefined }}>{p.name}</TableCell>
                   <TableCell align="right">
                     <b>{p.qty}</b> {p.unit}
+                  </TableCell>
+                  <TableCell align="right" sx={{ color: p.stock != null && p.stock < 0 ? 'error.main' : undefined }}>
+                    {p.stock == null ? '—' : qtyText(p.stock)}
+                  </TableCell>
+                  <TableCell align="right" sx={{ color: p.toMake ? undefined : 'text.disabled' }}>
+                    {p.toMake ? <b>{qtyText(p.toMake)}</b> : 0}
                   </TableCell>
                   {cols.map((c) => {
                     const v = c.keys.reduce((s, k) => s + (p.bySlot[k] ?? 0), 0);

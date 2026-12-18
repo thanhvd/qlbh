@@ -33,6 +33,7 @@ export interface IngredientInput {
   unit: string;
   kind?: 'raw' | 'semi';
   note?: string | null;
+  shelfLifeDays?: number | null;
 }
 
 @Injectable()
@@ -69,10 +70,10 @@ export class RecipesService {
   // ---------- Nguyên liệu ----------
 
   async listIngredients(date = todayVN()): Promise<IngredientView[]> {
-    const [g, notes] = await Promise.all([this.loadGraph(), this.prisma.ingredient.findMany({ where: LIVE, select: { id: true, note: true } })]);
-    const note = new Map(notes.map((n) => [n.id, n.note]));
+    const [g, notes] = await Promise.all([this.loadGraph(), this.prisma.ingredient.findMany({ where: LIVE, select: { id: true, note: true, shelfLifeDays: true } })]);
+    const extra = new Map(notes.map((n) => [n.id, n]));
     return Object.values(g.ingredients)
-      .map((i) => ({ ...this.ingredientView(g, i.id, date), note: note.get(i.id) ?? null }))
+      .map((i) => ({ ...this.ingredientView(g, i.id, date), note: extra.get(i.id)?.note ?? null, shelfLifeDays: extra.get(i.id)?.shelfLifeDays ?? null }))
       .sort(byName);
   }
 
@@ -80,7 +81,7 @@ export class RecipesService {
     const i = g.ingredients[id];
     const hasRecipe = i.kind === 'semi' && !!g.recipes[semiKey(id)];
     const unitCost = i.kind === 'raw' ? resolveIngredientCost(g.prices, id, date) : (recipeUnitCost(g, semiKey(id), date)?.unitCost ?? null);
-    return { id, name: i.name, unit: i.unit, kind: i.kind, note: null, hasRecipe, unitCost };
+    return { id, name: i.name, unit: i.unit, kind: i.kind, note: null, hasRecipe, shelfLifeDays: null, unitCost };
   }
 
   async ingredientDetail(id: number): Promise<IngredientDetail> {
@@ -93,6 +94,7 @@ export class RecipesService {
     return {
       ...this.ingredientView(g, id, todayVN()),
       note: i.note,
+      shelfLifeDays: i.shelfLifeDays,
       prices: i.prices.map((p) => ({ id: p.id, effectiveFrom: isoDate(p.effectiveFrom)!, unitCost: p.unitCost, createdAt: p.createdAt.toISOString() })),
       usedIn: await this.usedIn(id),
     };
@@ -141,6 +143,7 @@ export class RecipesService {
       if (!patch.unit) throw new BadRequestException('Cần đơn vị nguyên liệu');
     }
     if (data.note !== undefined) patch.note = data.note || null;
+    if (data.shelfLifeDays !== undefined) patch.shelfLifeDays = data.shelfLifeDays;
     const after = await this.prisma.ingredient.update({ where: { id }, data: patch });
     await this.audit.log(userId, 'ingredient', id, 'update', before, after);
     this.events.emit('catalog');

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post
 import { ApiTags } from '@nestjs/swagger';
 import type { PriceTier } from '@qlbh/shared';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Min, MinLength, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DATE_RE } from '../common/prisma.service';
 import { RecipesModule } from '../recipes/recipes.controller';
@@ -38,6 +38,8 @@ export class UpdateProductDto {
   /** Đơn vị phụ (vd "lạng") + hệ số ra đơn vị chính (0.1). Gửi null cả hai để bỏ. */
   @IsOptional() @IsString() subUnit?: string | null;
   @IsOptional() @IsNumber() subUnitFactor?: number | null;
+  /** Hạn dùng mặc định (ngày); null để bỏ. */
+  @IsOptional() @IsInt() @Min(0) shelfLifeDays?: number | null;
 }
 
 export class AddPriceDto extends PriceDto {

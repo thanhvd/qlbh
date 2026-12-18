@@ -6,6 +6,8 @@ import { Roles } from '../common/auth';
 import { EventsGateway } from '../common/events.gateway';
 import { PrismaService, toDate } from '../common/prisma.service';
 import { ConfigModule, SettingsService } from '../config/config.controller';
+import { InventoryModule } from '../inventory/inventory.controller';
+import { InventoryService } from '../inventory/inventory.service';
 import { RecipesModule } from '../recipes/recipes.controller';
 import { RecipesService } from '../recipes/recipes.service';
 
@@ -23,6 +25,7 @@ export class PrepController {
     private settings: SettingsService,
     private events: EventsGateway,
     private recipes: RecipesService,
+    private inventory: InventoryService,
   ) {}
 
   /** Tổng theo món, theo từng ca thực tế có đơn, và tóm tắt ngày. */
@@ -53,6 +56,8 @@ export class PrepController {
             revenue: 0,
             bySlot: {},
             checked: checks.some((c) => c.productId === i.productId),
+            stock: null,
+            toMake: 0,
             orderIds: new Set(),
           };
           products.set(i.productId, p);
@@ -64,6 +69,11 @@ export class PrepController {
         p.bySlot[key] = (p.bySlot[key] ?? 0) + q;
         p.orderIds.add(o.id);
       }
+    }
+    const stock = await this.inventory.availableFor(date, [...products.keys()]);
+    for (const p of products.values()) {
+      p.stock = stock.get(p.productId) ?? null;
+      p.toMake = Math.max(0, Math.round((p.qty - (p.stock ?? 0)) * 1000) / 1000);
     }
     const byLocation: Record<string, number> = {};
     for (const o of orders) byLocation[o.locationCode ?? '—'] = (byLocation[o.locationCode ?? '—'] ?? 0) + 1;
@@ -110,5 +120,5 @@ export class PrepController {
   }
 }
 
-@Module({ imports: [ConfigModule, RecipesModule], controllers: [PrepController] })
+@Module({ imports: [ConfigModule, RecipesModule, InventoryModule], controllers: [PrepController] })
 export class PrepModule {}

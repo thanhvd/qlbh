@@ -89,6 +89,7 @@ export class CatalogService {
       sortOrder: p.sortOrder,
       subUnit: p.subUnit,
       subUnitFactor: p.subUnitFactor == null ? null : Number(p.subUnitFactor),
+      shelfLifeDays: p.shelfLifeDays,
       price: r?.price ?? null,
       profit: r?.profit ?? null,
       profitPct: r && r.price ? Math.round((r.profit / r.price) * 1000) / 10 : null,
@@ -132,7 +133,7 @@ export class CatalogService {
 
   async update(
     id: number,
-    data: Partial<Pick<Product, 'name' | 'group' | 'unit' | 'allowDecimal' | 'active' | 'note' | 'sortOrder'>> & SubUnitInput,
+    data: Partial<Pick<Product, 'name' | 'group' | 'unit' | 'allowDecimal' | 'active' | 'note' | 'sortOrder' | 'shelfLifeDays'>> & SubUnitInput,
     userId: number,
   ) {
     const before = await this.prisma.product.findFirst({ where: { id, ...LIVE } });
@@ -304,11 +305,14 @@ export class CatalogService {
       // Công thức: chuyển sang món giữ lại nếu món đó chưa có, ngược lại bỏ công thức của món bị ghép.
       if (await tx.recipe.findUnique({ where: { productId: keepId } })) await tx.recipe.deleteMany({ where: { productId: mergeId } });
       else await tx.recipe.updateMany({ where: { productId: mergeId }, data: { productId: keepId } });
+      // Phiếu kho (kể cả đã xoá mềm) đi theo món giữ lại.
+      await tx.stockEntry.updateMany({ where: { productId: mergeId }, data: { productId: keepId } });
       await tx.product.update({ where: { id: mergeId }, data: { deletedAt: now } });
       await this.audit.log(userId, 'product', mergeId, 'merge', merged, { keepId, orderItemIds }, tx);
     });
     this.events.emit('catalog');
     this.events.emit('orders');
+    this.events.emit('inventory');
     return this.detail(keepId);
   }
 }

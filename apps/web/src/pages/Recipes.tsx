@@ -275,7 +275,7 @@ function IngredientDialog({ id, onClose, openRecipe }: { id: number; onClose: ()
   const qc = useQueryClient();
   const refresh = useRefresh();
   const { data: i } = useQuery({ queryKey: ['ingredient', id], queryFn: () => api<IngredientDetail>(`/ingredients/${id}`) });
-  const [edit, setEdit] = useState<{ name: string; unit: string; note: string } | null>(null);
+  const [edit, setEdit] = useState<{ name: string; unit: string; note: string; shelfLifeDays: string } | null>(null);
   const [price, setPrice] = useState<{ effectiveFrom: string; unitCost: string } | null>(null);
   const [error, setError] = useState('');
 
@@ -305,12 +305,22 @@ function IngredientDialog({ id, onClose, openRecipe }: { id: number; onClose: ()
             <TextField label="Tên" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             <TextField label="Đơn vị" value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} sx={{ width: 160 }} />
             {unitChanged && <Alert severity="warning">Nguyên liệu đã có giá hoặc nằm trong công thức: đổi đơn vị không tự đổi giá và số lượng đã nhập.</Alert>}
+            <TextField
+              label="Hạn dùng (ngày)"
+              type="number"
+              helperText="Tự điền HSD khi nhập/nấu. Để trống nếu không hết hạn."
+              value={edit.shelfLifeDays}
+              onChange={(e) => setEdit({ ...edit, shelfLifeDays: e.target.value })}
+              slotProps={{ htmlInput: { min: 0, step: 1 } }}
+              sx={{ width: 220 }}
+            />
             <TextField label="Ghi chú" value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} />
           </Stack>
         ) : (
           <Stack spacing={0.5}>
             <Typography>
               Đơn vị: {i.unit}
+              {i.shelfLifeDays != null && ` · hạn dùng ${i.shelfLifeDays} ngày`}
               {admin && i.unitCost !== undefined && ` · giá hiện tại: ${i.unitCost == null ? '—' : `${formatVnd(i.unitCost)}/${i.unit}`}`}
             </Typography>
             {i.note && <Typography color="text.secondary">{i.note}</Typography>}
@@ -373,7 +383,7 @@ function IngredientDialog({ id, onClose, openRecipe }: { id: number; onClose: ()
             >
               Xoá
             </Button>
-            <Button onClick={() => setEdit({ name: i.name, unit: i.unit, note: i.note ?? '' })}>Sửa</Button>
+            <Button onClick={() => setEdit({ name: i.name, unit: i.unit, note: i.note ?? '', shelfLifeDays: i.shelfLifeDays == null ? '' : String(i.shelfLifeDays) })}>Sửa</Button>
             {i.kind === 'raw' && (
               <Button variant="contained" onClick={() => setPrice({ effectiveFrom: todayVN(), unitCost: '' })}>
                 Thêm giá
@@ -382,7 +392,10 @@ function IngredientDialog({ id, onClose, openRecipe }: { id: number; onClose: ()
           </>
         )}
         {edit && (
-          <Button variant="contained" onClick={async () => (await run(() => api<IngredientDetail>(`/ingredients/${id}`, { method: 'PATCH', body: edit }))) && setEdit(null)}>
+          <Button variant="contained" onClick={async () => (await run(() => api<IngredientDetail>(`/ingredients/${id}`, {
+                    method: 'PATCH',
+                    body: { ...edit, shelfLifeDays: edit.shelfLifeDays === '' ? null : Number(edit.shelfLifeDays) },
+                  }))) && setEdit(null)}>
             Lưu
           </Button>
         )}

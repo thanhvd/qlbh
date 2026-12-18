@@ -14,6 +14,7 @@ import { ConfigModule } from './config/config.controller';
 import { CustomersModule } from './customers/customers.controller';
 import { DispatchModule } from './dispatch/dispatch.controller';
 import { ImportModule } from './import/import.controller';
+import { InventoryModule } from './inventory/inventory.controller';
 import { OrdersModule } from './orders/orders.controller';
 import { PrepModule } from './prep/prep.controller';
 import { RecipesModule } from './recipes/recipes.controller';
@@ -40,6 +41,7 @@ class Tasks {
     ConfigModule,
     CatalogModule,
     RecipesModule,
+    InventoryModule,
     CustomersModule,
     OrdersModule,
     PrepModule,

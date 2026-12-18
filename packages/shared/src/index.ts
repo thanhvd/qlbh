@@ -9,3 +9,4 @@ export * from './bill';
 export * from './api';
 export * from './vietqr';
 export * from './recipe';
+export * from './stock';

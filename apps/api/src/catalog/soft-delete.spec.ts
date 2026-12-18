@@ -5,6 +5,11 @@ import { AuthUser } from '../common/auth';
 import { PrismaService } from '../common/prisma.service';
 import { CustomersController } from '../customers/customers.controller';
 import { OrdersService } from '../orders/orders.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { InventoryService } from '../inventory/inventory.service';
+import { UpdateIngredientDto } from '../recipes/recipes.controller';
+import { UpdateProductDto } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 
 if (!process.env.DATABASE_URL && existsSync('.env')) process.loadEnvFile('.env');
@@ -23,6 +28,7 @@ db('xoá mềm mức giá, món, khách; nhật ký giữ dữ liệu cũ (#37, 
 
   const cleanup = async () => {
     await prisma.order.deleteMany({ where: { customer: { name: { startsWith: 'Zharden' } } } });
+    await prisma.stockEntry.deleteMany({ where: { product: { name: { startsWith: 'Zharden' } } } });
     await prisma.product.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
     await prisma.ingredient.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
     await prisma.customer.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
@@ -91,6 +97,28 @@ db('xoá mềm mức giá, món, khách; nhật ký giữ dữ liệu cũ (#37, 
     await catalog.merge(a, c, user.id);
     expect(Number((await prisma.recipe.findUniqueOrThrow({ where: { productId: a }, include: { lines: true } })).lines[0].qty)).toBe(2);
     expect(await prisma.recipe.findUnique({ where: { productId: c } })).toBeNull();
+  });
+
+  it('ghép món có tồn kho: lô của món bị ghép chuyển sang món giữ lại', async () => {
+    const stock = new InventoryService(prisma, audit, events);
+    const a = await product('Zharden kho A', [{ from: '2099-11-01', price: 1000 }]);
+    const b = await product('Zharden kho B', [{ from: '2099-11-01', price: 1000 }]);
+    await stock.create({ kind: 'produce', key: `product:${a}`, date: '2099-11-01', qty: 5 }, user.id);
+    await stock.create({ kind: 'produce', key: `product:${b}`, date: '2099-11-01', qty: 10 }, user.id);
+    await catalog.merge(a, b, user.id);
+    const list = await stock.list('2099-11-01');
+    expect(list.find((x) => x.key === `product:${a}`)?.qty).toBe(15);
+    expect(list.some((x) => x.key === `product:${b}`)).toBe(false);
+  });
+
+  it('hạn dùng mặc định: đọc lại được, âm thì bị 400', async () => {
+    const id = await product('Zharden hạn dùng', [{ from: '2099-11-01', price: 1000 }]);
+    expect((await catalog.update(id, { shelfLifeDays: 8 }, user.id)).shelfLifeDays).toBe(8);
+    expect((await catalog.update(id, { shelfLifeDays: null }, user.id)).shelfLifeDays).toBeNull();
+    const errs = (dto: object, cls: new () => object) => validate(plainToInstance(cls, dto));
+    expect(await errs({ shelfLifeDays: -1 }, UpdateProductDto)).toHaveLength(1);
+    expect(await errs({ shelfLifeDays: 1.5 }, UpdateIngredientDto)).toHaveLength(1);
+    expect(await errs({ shelfLifeDays: 8 }, UpdateIngredientDto)).toHaveLength(0);
   });
 
   it('cập nhật lại giá: nhật ký giữ đơn giá và lãi cũ của từng dòng', async () => {

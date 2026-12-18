@@ -5,7 +5,7 @@ import type { Server, Socket } from 'socket.io';
 import { userFromCookie } from './auth';
 import { PrismaService } from './prisma.service';
 
-export type Topic = 'orders' | 'debts' | 'dispatch' | 'catalog' | 'config';
+export type Topic = 'orders' | 'debts' | 'dispatch' | 'catalog' | 'config' | 'inventory';
 
 /** Realtime: web nhận "changed" rồi làm mới dữ liệu (TanStack Query invalidate). */
 @WebSocketGateway({ path: '/socket.io' })

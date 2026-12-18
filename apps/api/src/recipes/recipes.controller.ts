@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Min, MinLength, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DATE_RE } from '../common/prisma.service';
 import { RecipesService } from './recipes.service';
@@ -17,6 +17,8 @@ export class UpdateIngredientDto {
   @IsOptional() @IsString() @MinLength(1) name?: string;
   @IsOptional() @IsString() @MinLength(1) unit?: string;
   @IsOptional() @IsString() note?: string | null;
+  /** Hạn dùng mặc định (ngày); null để bỏ. */
+  @IsOptional() @IsInt() @Min(0) shelfLifeDays?: number | null;
 }
 
 export class IngredientPriceDto {

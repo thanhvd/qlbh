@@ -27,6 +27,8 @@ export interface ProductView {
   /** Đơn vị phụ (vd "lạng") và hệ số ra đơn vị chính (0.1); null khi không có. */
   subUnit: string | null;
   subUnitFactor: number | null;
+  /** Hạn dùng mặc định (ngày) để tự điền HSD khi nhập/nấu; null = không hết hạn. */
+  shelfLifeDays: number | null;
   price: number | null;
   profit?: number | null;
   profitPct?: number | null;
@@ -212,6 +214,10 @@ export interface PrepView {
     revenue: number;
     bySlot: Record<string, number>; // key: phút hoặc "none"
     checked: boolean;
+    /** Tồn dùng được cho ngày này; null = món chưa theo dõi kho. */
+    stock: number | null;
+    /** max(0, qty − stock). */
+    toMake: number;
   }[];
   summary: {
     orders: number;
@@ -274,6 +280,8 @@ export interface IngredientView {
   note: string | null;
   /** Bán thành phẩm: đã có công thức chưa. Nguyên liệu thô luôn false. */
   hasRecipe: boolean;
+  /** Hạn dùng mặc định (ngày); null = không hết hạn. */
+  shelfLifeDays: number | null;
   unitCost?: number | null;
 }
 
@@ -310,4 +318,91 @@ export interface ShoppingView {
   noRecipe: { key: string; name: string; unit: string; qty: number }[];
   totalCost?: number | null;
   missingCost?: string[];
+}
+
+// ---------- Kho ----------
+
+export type StockKind = 'in' | 'produce' | 'discard' | 'count';
+export type StockReason = 'expired' | 'damaged' | 'other';
+export type StockItemKind = 'product' | 'raw' | 'semi';
+
+/** Một mặt hàng đang theo dõi kho (`GET /stock?date=`), trạng thái cuối ngày. */
+export interface StockItemView {
+  key: string; // product:<id> | ingredient:<id>
+  kind: StockItemKind;
+  name: string;
+  unit: string;
+  qty: number; // tổng số còn các lô − phần thiếu (có thể âm)
+  deficit: number;
+  expiredQty: number;
+  expiringQty: number;
+}
+
+export interface StockLotView {
+  id: number;
+  kind: 'in' | 'produce';
+  date: string;
+  mfgDate: string;
+  expDate: string | null;
+  initialQty: number;
+  remaining: number;
+  status: 'expired' | 'expiring' | 'ok' | 'empty';
+  unitCost?: number | null; // giá nhập, chỉ admin
+}
+
+export interface StockEntryView {
+  id: number;
+  kind: StockKind;
+  date: string;
+  qty: number;
+  lotId: number | null;
+  mfgDate: string | null;
+  expDate: string | null;
+  unitCost?: number | null;
+  reason: StockReason | null;
+  note: string | null;
+  usages: { ingredientId: number; name: string; unit: string; qty: number }[];
+  createdAt: string;
+  /** Chỉ có ở response ghi kiểm kê: số đếm − số hệ thống tính. */
+  diff?: number;
+}
+
+export interface StockItemDetail extends StockItemView {
+  shelfLifeDays: number | null;
+  lots: StockLotView[];
+  entries: StockEntryView[];
+  /** Nguyên liệu: các lần bị trừ khi nấu mặt hàng khác. */
+  usedBy: { entryId: number; date: string; name: string; qty: number }[];
+}
+
+export interface StockAlertView {
+  lotId: number;
+  key: string;
+  name: string;
+  unit: string;
+  expDate: string;
+  remaining: number;
+  status: 'expired' | 'expiring';
+}
+
+export interface StockUsageLine {
+  ingredientId: number;
+  name: string;
+  unit: string;
+  qty: number;
+}
+
+export interface StockEntryInput {
+  kind: StockKind;
+  date?: string;
+  key?: string;
+  lotId?: number;
+  qty?: number;
+  all?: boolean;
+  mfgDate?: string;
+  expDate?: string | null;
+  unitCost?: number | null;
+  reason?: StockReason;
+  note?: string | null;
+  usages?: { ingredientId: number; qty: number }[];
 }

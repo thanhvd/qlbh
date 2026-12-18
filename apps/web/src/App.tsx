@@ -12,6 +12,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import UploadIcon from '@mui/icons-material/UploadFile';
 import ChecklistIcon from '@mui/icons-material/Checklist';
 import RecipeIcon from '@mui/icons-material/MenuBook';
+import StockIcon from '@mui/icons-material/Kitchen';
 import {
   Alert,
   AppBar,
@@ -49,6 +50,7 @@ const ImportPage = lazy(() => import('./pages/Import').then((m) => ({ default: m
 const ProductsPage = lazy(() => import('./pages/Products').then((m) => ({ default: m.ProductsPage })));
 const RecipesPage = lazy(() => import('./pages/Recipes').then((m) => ({ default: m.RecipesPage })));
 const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
+const StockPage = lazy(() => import('./pages/Stock').then((m) => ({ default: m.StockPage })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 interface NavItem {
@@ -68,6 +70,7 @@ const NAV: NavItem[] = [
   { path: '/debts', label: 'Thu nợ', icon: <MoneyIcon />, roles: ['entry'], element: <DebtsPage />, bottom: true },
   { path: '/reports', label: 'Báo cáo', icon: <AssessmentIcon />, roles: ['admin'], element: <ReportsPage /> },
   { path: '/products', label: 'Món & bảng giá', icon: <InventoryIcon />, roles: ['entry'], element: <ProductsPage /> },
+  { path: '/stock', label: 'Kho', icon: <StockIcon />, roles: ['entry'], element: <StockPage /> },
   { path: '/recipes', label: 'Công thức', icon: <RecipeIcon />, roles: ['entry'], element: <RecipesPage /> },
   { path: '/customers', label: 'Khách hàng', icon: <GroupIcon />, roles: ['entry'], element: <CustomersPage /> },
   { path: '/settings', label: 'Cấu hình', icon: <SettingsIcon />, roles: ['admin'], element: <SettingsPage /> },

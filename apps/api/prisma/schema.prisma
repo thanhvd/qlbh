@@ -50,6 +50,9 @@ model Product {
   items         OrderItem[]
   prepChecks    PrepCheck[]
   recipe        Recipe?
+  stockEntries  StockEntry[]
+  /// Hạn dùng mặc định (ngày) để tự điền HSD khi nhập/nấu; null = không hết hạn.
+  shelfLifeDays Int?
   /// Xoá mềm (món đã bị ghép); bản ghi giữ lại để tra lịch sử.
   deletedAt     DateTime?
 }
@@ -78,6 +81,10 @@ model Ingredient {
   prices    IngredientPrice[]
   recipe    Recipe?           @relation("SemiRecipe")
   usedIn    RecipeLine[]
+  stockEntries  StockEntry[]
+  stockUsages   StockUsage[]
+  /// Hạn dùng mặc định (ngày) để tự điền HSD khi nhập/nấu; null = không hết hạn.
+  shelfLifeDays Int?
   createdAt DateTime          @default(now())
   /// Xoá mềm; tên duy nhất chỉ xét nguyên liệu chưa xoá (kiểm tra trong service).
   deletedAt DateTime?
@@ -353,4 +360,47 @@ model AuditLog {
   after    Json?
 
   @@index([entity, entityId])
+}
+
+/// Phiếu kho. Phiếu `in`/`produce` đồng thời là một lô; `discard`/`count` trỏ tới lô qua `lotId`.
+/// Tồn không lưu: tính lại từ phiếu + đơn (packages/shared/src/stock.ts).
+model StockEntry {
+  id           Int          @id @default(autoincrement())
+  kind         String // in | produce | discard | count
+  date         DateTime     @db.Date
+  productId    Int?
+  product      Product?     @relation(fields: [productId], references: [id])
+  ingredientId Int?
+  ingredient   Ingredient?  @relation(fields: [ingredientId], references: [id])
+  lotId        Int?
+  lot          StockEntry?  @relation("LotAdjust", fields: [lotId], references: [id])
+  adjusts      StockEntry[] @relation("LotAdjust")
+  /// in/produce: số ban đầu; discard: số huỷ; count: số đếm (số còn cuối ngày).
+  qty          Decimal      @db.Decimal(10, 3)
+  mfgDate      DateTime?    @db.Date
+  expDate      DateTime?    @db.Date
+  /// Giá nhập một đơn vị (chỉ `in`); tên có "cost" để tự ẩn với người không phải admin.
+  unitCost     Int?
+  reason       String? // expired | damaged | other
+  note         String?
+  usages       StockUsage[]
+  createdById  Int?
+  createdAt    DateTime     @default(now())
+  deletedAt    DateTime?
+
+  @@index([productId])
+  @@index([ingredientId])
+  @@index([lotId])
+}
+
+/// Nguyên liệu bị trừ khi nấu, chụp lại lúc ghi phiếu.
+model StockUsage {
+  id           Int        @id @default(autoincrement())
+  entryId      Int
+  entry        StockEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  ingredientId Int
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  qty          Decimal    @db.Decimal(10, 3)
+
+  @@index([entryId])
 }

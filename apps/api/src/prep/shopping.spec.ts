@@ -18,7 +18,7 @@ db('danh sách đi chợ (DB)', () => {
   const events = { emit() {} } as never;
   const orders = new OrdersService(prisma, audit, events, {} as never);
   const recipes = new RecipesService(prisma, audit, events);
-  const prep = new PrepController(prisma, {} as never, events, recipes);
+  const prep = new PrepController(prisma, {} as never, events, recipes, {} as never);
   const P = 'Zshop';
 
   const cleanup = async () => {

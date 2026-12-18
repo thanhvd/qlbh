@@ -69,10 +69,11 @@ export function useDay(): [string, (d: string) => void] {
 }
 
 const TOPIC_KEYS: Record<string, string[]> = {
-  orders: ['orders', 'summary', 'prep', 'debts', 'reports', 'dispatch', 'mine', 'order'],
+  orders: ['orders', 'summary', 'prep', 'debts', 'reports', 'dispatch', 'mine', 'order', 'stock'],
   debts: ['debts', 'orders', 'summary', 'reports', 'mine'],
   dispatch: ['dispatch', 'mine', 'orders'],
-  catalog: ['products', 'product', 'ingredients', 'ingredient', 'recipe', 'prep'],
+  catalog: ['products', 'product', 'ingredients', 'ingredient', 'recipe', 'prep', 'stock'],
+  inventory: ['stock', 'prep'],
   config: ['config', 'customers', 'dispatch', 'users'],
 };
 
