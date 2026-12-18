@@ -75,6 +75,24 @@ function PriceFields({ f, set }: { f: PriceForm; set: (f: PriceForm) => void }) 
   );
 }
 
+/** Đơn vị phụ (vd "lạng") + hệ số ra đơn vị chính; để trống tên là không có. */
+function SubUnitFields({ unit, subUnit, factor, set }: { unit: string; subUnit: string | null; factor: number | null; set: (v: { subUnit: string | null; subUnitFactor: number | null }) => void }) {
+  return (
+    <Stack direction="row" spacing={1} alignItems="center">
+      <TextField label="Đơn vị phụ" placeholder="lạng" value={subUnit ?? ''} onChange={(e) => set({ subUnit: e.target.value || null, subUnitFactor: factor })} sx={{ width: 130 }} />
+      <TextField
+        label={`= ? ${unit || 'ĐVT'}`}
+        placeholder="0.1"
+        type="number"
+        value={factor ?? ''}
+        onChange={(e) => set({ subUnit, subUnitFactor: e.target.value === '' ? null : Number(e.target.value) })}
+        slotProps={{ htmlInput: { step: 0.001, min: 0 } }}
+        sx={{ width: 130 }}
+      />
+    </Stack>
+  );
+}
+
 function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -146,13 +164,15 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
               <TextField label="ĐVT" value={edit.unit ?? ''} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} sx={{ width: 100 }} />
             </Stack>
             <FormControlLabel control={<Checkbox checked={!!edit.allowDecimal} onChange={(e) => setEdit({ ...edit, allowDecimal: e.target.checked })} />} label="Cho phép số lượng lẻ (0,5 kg)" />
+            <SubUnitFields unit={edit.unit ?? ''} subUnit={edit.subUnit ?? null} factor={edit.subUnitFactor ?? null} set={(v) => setEdit({ ...edit, ...v })} />
             <TextField label="Ghi chú" value={edit.note ?? ''} onChange={(e) => setEdit({ ...edit, note: e.target.value })} />
           </Stack>
         ) : (
           <Stack spacing={0.5} sx={{ mb: 2 }}>
             <Typography>
               {p.group || 'Chưa phân nhóm'} · ĐVT {p.unit}
-              {p.allowDecimal ? ' · bán lẻ số lượng' : ''} · {p.active ? 'Đang bán' : 'Ngừng bán'}
+              {p.allowDecimal ? ' · bán lẻ số lượng' : ''}
+              {p.subUnit && p.subUnitFactor != null && ` · 1 ${p.subUnit} = ${p.subUnitFactor.toLocaleString('vi-VN')} ${p.unit}`} · {p.active ? 'Đang bán' : 'Ngừng bán'}
             </Typography>
             <Typography>
               Giá hiện tại: <b>{formatVnd(p.price)}</b>
@@ -246,7 +266,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
 
 function NewProductDialog({ groups, onClose }: { groups: string[]; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ name: '', group: '', unit: 'phần', allowDecimal: false });
+  const [f, setF] = useState({ name: '', group: '', unit: 'phần', allowDecimal: false, subUnit: null as string | null, subUnitFactor: null as number | null });
   const [price, setPrice] = useState<PriceForm>(emptyPrice());
   const [error, setError] = useState('');
   const save = async () => {
@@ -269,6 +289,7 @@ function NewProductDialog({ groups, onClose }: { groups: string[]; onClose: () =
             <TextField label="ĐVT" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} sx={{ width: 100 }} />
           </Stack>
           <FormControlLabel control={<Checkbox checked={f.allowDecimal} onChange={(e) => setF({ ...f, allowDecimal: e.target.checked })} />} label="Cho phép số lượng lẻ (kg)" />
+          <SubUnitFields unit={f.unit} subUnit={f.subUnit} factor={f.subUnitFactor} set={(v) => setF({ ...f, ...v })} />
           <PriceFields f={price} set={setPrice} />
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>

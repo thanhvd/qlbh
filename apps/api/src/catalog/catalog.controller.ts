@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { PriceTier } from '@qlbh/shared';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DATE_RE } from '../common/prisma.service';
 import { CatalogService } from './catalog.service';
@@ -20,6 +20,8 @@ export class CreateProductDto extends PriceDto {
   @IsOptional() @IsString() unit?: string;
   @IsOptional() @IsBoolean() allowDecimal?: boolean;
   @IsOptional() @IsString() note?: string;
+  @IsOptional() @IsString() subUnit?: string | null;
+  @IsOptional() @IsNumber() subUnitFactor?: number | null;
 }
 
 export class UpdateProductDto {
@@ -30,6 +32,9 @@ export class UpdateProductDto {
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsString() note?: string;
   @IsOptional() @IsInt() sortOrder?: number;
+  /** Đơn vị phụ (vd "lạng") + hệ số ra đơn vị chính (0.1). Gửi null cả hai để bỏ. */
+  @IsOptional() @IsString() subUnit?: string | null;
+  @IsOptional() @IsNumber() subUnitFactor?: number | null;
 }
 
 export class AddPriceDto extends PriceDto {

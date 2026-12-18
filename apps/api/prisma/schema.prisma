@@ -35,17 +35,20 @@ model Session {
 }
 
 model Product {
-  id           Int         @id @default(autoincrement())
-  name         String
-  group        String      @default("")
-  unit         String      @default("phần")
-  allowDecimal Boolean     @default(false)
-  active       Boolean     @default(true)
-  note         String?
-  sortOrder    Int         @default(0)
-  prices       Price[]
-  items        OrderItem[]
-  prepChecks   PrepCheck[]
+  id            Int         @id @default(autoincrement())
+  name          String
+  group         String      @default("")
+  unit          String      @default("phần")
+  allowDecimal  Boolean     @default(false)
+  active        Boolean     @default(true)
+  note          String?
+  sortOrder     Int         @default(0)
+  /// Đơn vị phụ (vd "lạng") và hệ số ra đơn vị chính (0,1 → 1 lạng = 0,1 kg); chỉ dùng để nhập trên form đơn.
+  subUnit       String?
+  subUnitFactor Decimal?    @db.Decimal(10, 3)
+  prices        Price[]
+  items         OrderItem[]
+  prepChecks    PrepCheck[]
 }
 
 model Price {

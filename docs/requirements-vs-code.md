@@ -144,7 +144,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 5 | Sửa giá về quá khứ: hỏi cập nhật lại N dòng đơn, mặc định không | Đúng | `catalog` | Hộp thoại MUI ở Products.tsx, "Giữ giá cũ" focus sẵn (Enter/Esc/bấm ngoài = không cập nhật); giá Lẻ gồm cả khách Sỉ đang dùng giá Lẻ (#12 đã sửa) |
 | 5 | Nhiều mức giá Lẻ/Sỉ; khách gán mức mặc định; dòng đơn lấy giá theo mức khách | Đúng | `catalog`, `customers` | `Customer.priceTier`, `resolvePrice()` (thiếu Sỉ thì dùng Lẻ); sửa đơn đổi khách khác mức giữ giá cũ (#11) |
 | 5 | Số lượng thập phân cho món bán theo kg | Đúng | `catalog`, `orders` | `Product.allowDecimal`; server từ chối SL lẻ nếu món không cho; form bước 0,5 hoặc gõ số |
-| 5 | Đơn vị phụ (1 lạng = 0,1 kg), nhập "3 lạng" lưu 0,3 kg | Chưa làm | — | README "Chưa làm"; schema `Product` không có đơn vị phụ |
+| 5 | Đơn vị phụ (1 lạng = 0,1 kg), nhập "3 lạng" lưu 0,3 kg | Đúng | `catalog`, `orders` | `Product.subUnit`/`subUnitFactor` (khai báo ở Món & bảng giá); form đơn có công tắc "kg \| lạng", `toMainQty` làm tròn 3 chữ số, lưu theo đơn vị chính (#35) |
 | 5 | Kiểm tra: giá > 0, lãi ≤ giá, cảnh báo % lãi < 10% hoặc > 80% | Đúng | `catalog` | `validatePrice()` trong `packages/shared/src/money.ts`; cảnh báo chỉ hiện trên form, không chặn |
 | 5 | Không cho hai mức giá cùng món, cùng mức, cùng ngày | Đúng | `catalog` | `@@unique([productId, tier, effectiveFrom])` trong schema Prisma, trả lỗi 400 |
 

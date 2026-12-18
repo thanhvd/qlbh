@@ -13,6 +13,7 @@ import {
   resolvePrice,
   slotLabel,
   splitRoomLocation,
+  toMainQty,
   validatePrice,
 } from './index';
 
@@ -127,5 +128,13 @@ describe('parseOrderMessage', () => {
       location: 'H2',
       items: [{ qty: 3, productId: 2 }],
     });
+  });
+});
+
+describe('đơn vị phụ', () => {
+  it('quy đổi ra đơn vị chính, làm tròn 3 chữ số', () => {
+    expect(toMainQty(3, 0.1)).toBe(0.3);
+    expect(toMainQty(7, 0.1)).toBe(0.7); // 7 × 0,1 = 0,7000000000000001
+    expect(toMainQty(1, 1 / 3)).toBe(0.333);
   });
 });

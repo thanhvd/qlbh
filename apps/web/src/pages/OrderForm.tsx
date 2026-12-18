@@ -18,6 +18,8 @@ import {
   Paper,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
   useMediaQuery,
   useTheme,
@@ -34,6 +36,7 @@ import {
   slotLabel,
   splitRoomLocation,
   todayVN,
+  toMainQty,
 } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -62,6 +65,8 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
   const [qty, setQty] = useState<Record<number, number>>(() =>
     Object.fromEntries((order?.items ?? []).map((i) => [i.productId, i.qty])),
   );
+  // Món đang nhập theo đơn vị phụ (lạng); qty luôn giữ theo đơn vị chính.
+  const [subMode, setSubMode] = useState<Record<number, boolean>>({});
   const [note, setNote] = useState(order?.note ?? '');
   const [adjustment, setAdjustment] = useState(order?.adjustment ? String(order.adjustment) : '');
   const [reason, setReason] = useState(order?.adjustmentReason ?? '');
@@ -187,9 +192,15 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
   };
 
   const options = useMemo(() => customers.filter((c) => !c.archived), [customers]);
-  const step = (p: ProductView) => (p.allowDecimal ? 0.5 : 1);
+  const inSub = (p: ProductView) => !!(subMode[p.id] && p.subUnit && p.subUnitFactor);
+  const toSub = (p: ProductView, q: number) => Math.round((q / p.subUnitFactor!) * 1000) / 1000;
+  const step = (p: ProductView) => (inSub(p) || !p.allowDecimal ? 1 : 0.5);
   const change = (p: ProductView, d: number) =>
-    setQty((q) => ({ ...q, [p.id]: Math.max(0, Math.round(((q[p.id] ?? 0) + d) * 1000) / 1000) }));
+    setQty((q) => {
+      const cur = q[p.id] ?? 0;
+      const next = inSub(p) ? toMainQty(toSub(p, cur) + d, p.subUnitFactor!) : Math.round((cur + d) * 1000) / 1000;
+      return { ...q, [p.id]: Math.max(0, next) };
+    });
 
   return (
     <Dialog open onClose={onClose} fullScreen={mobile} fullWidth maxWidth="md">
@@ -304,15 +315,38 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
                   <Typography variant="body2" fontWeight={500} noWrap title={p.name}>
                     {p.name}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {formatVnd(unitPrice(p))}/{p.unit}
-                  </Typography>
+                  <Stack direction="row" alignItems="center" justifyContent="space-between">
+                    <Typography variant="caption" color="text.secondary">
+                      {formatVnd(unitPrice(p))}/{p.unit}
+                    </Typography>
+                    {p.subUnit && p.subUnitFactor && (
+                      <ToggleButtonGroup
+                        exclusive
+                        size="small"
+                        value={inSub(p) ? 'sub' : 'main'}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(_, v) => v && setSubMode((m) => ({ ...m, [p.id]: v === 'sub' }))}
+                        sx={{ '& .MuiToggleButton-root': { py: 0, px: 0.75, fontSize: 12, textTransform: 'none' } }}
+                      >
+                        <ToggleButton value="main">{p.unit}</ToggleButton>
+                        <ToggleButton value="sub">{p.subUnit}</ToggleButton>
+                      </ToggleButtonGroup>
+                    )}
+                  </Stack>
                   {q > 0 && (
                     <Stack direction="row" alignItems="center" justifyContent="space-between" onClick={(e) => e.stopPropagation()}>
                       <IconButton size="small" onClick={() => change(p, -step(p))} aria-label={`Bớt ${p.name}`}>
                         <RemoveIcon />
                       </IconButton>
-                      {p.allowDecimal ? (
+                      {inSub(p) ? (
+                        <TextField
+                          variant="standard"
+                          value={toSub(p, q)}
+                          type="number"
+                          slotProps={{ htmlInput: { step: 1, min: 0, style: { textAlign: 'center', width: 48 } } }}
+                          onChange={(e) => setQty((x) => ({ ...x, [p.id]: Math.max(0, toMainQty(Number(e.target.value), p.subUnitFactor!)) }))}
+                        />
+                      ) : p.allowDecimal ? (
                         <TextField
                           variant="standard"
                           value={q}
@@ -327,6 +361,11 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
                         <AddIcon />
                       </IconButton>
                     </Stack>
+                  )}
+                  {q > 0 && inSub(p) && (
+                    <Typography variant="caption" color="text.secondary" component="div" textAlign="center">
+                      {toSub(p, q).toLocaleString('vi-VN')} {p.subUnit} = {q.toLocaleString('vi-VN')} {p.unit}
+                    </Typography>
                   )}
                 </Paper>
               );

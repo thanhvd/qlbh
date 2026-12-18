@@ -24,6 +24,9 @@ export interface ProductView {
   active: boolean;
   note: string | null;
   sortOrder: number;
+  /** Đơn vị phụ (vd "lạng") và hệ số ra đơn vị chính (0.1); null khi không có. */
+  subUnit: string | null;
+  subUnitFactor: number | null;
   price: number | null;
   profit?: number | null;
   profitPct?: number | null;

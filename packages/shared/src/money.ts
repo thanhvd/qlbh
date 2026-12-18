@@ -30,6 +30,11 @@ export function resolvePrice(
   return pick(tier) ?? (tier === 'retail' ? null : pick('retail'));
 }
 
+/** Số lượng nhập theo đơn vị phụ → đơn vị chính (3 lạng × 0,1 = 0,3 kg), làm tròn 3 chữ số như cột `qty`. */
+export function toMainQty(n: number, factor: number): number {
+  return Math.round(n * factor * 1000) / 1000;
+}
+
 export interface LineInput {
   qty: number;
   unitPrice: number;
