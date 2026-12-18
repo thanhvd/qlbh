@@ -131,7 +131,7 @@ Hệ thống SHALL dùng tham số mặc định `mergeWindow = 15`, `sameBuildi
 - **THEN** lần xếp lại sau kéo-thả vẫn dùng `maxConcurrent = 3`
 
 ### Requirement: Một phương án mỗi ngày, phiên bản và chốt gửi
-Hệ thống SHALL lưu đúng một phương án xếp ship cho mỗi ngày; mỗi lần lưu lại (xếp lại hoặc kéo-thả) MUST tăng số phiên bản thêm 1 và thay toàn bộ các điểm giao. "Xếp lại" (`POST /dispatch/:date/run`) MUST đưa phương án về trạng thái nháp (`draft`); "Chốt & gửi" (`POST /dispatch/:date/finalize`) MUST đặt trạng thái `final`. Các thao tác xếp, chuyển, bỏ ghim, chốt chỉ admin được gọi; xem phương án (`GET /dispatch/:date`) cho admin và nhân viên nhập đơn. Mỗi lần thay đổi MUST phát sự kiện realtime để các màn hình đang mở cập nhật.
+Hệ thống SHALL lưu đúng một phương án xếp ship cho mỗi ngày; mỗi lần lưu lại (xếp lại hoặc kéo-thả) MUST tăng số phiên bản thêm 1 và thay toàn bộ các điểm giao. "Xếp lại" (`POST /dispatch/:date/run`) MUST đưa phương án về trạng thái nháp (`draft`) và MUST ghi nhật ký `dispatch` `run` (kèm phiên bản và bộ tham số đã dùng) trong cùng transaction với việc lưu phương án; "Chốt & gửi" (`POST /dispatch/:date/finalize`) MUST đặt trạng thái `final`. Các thao tác xếp, chuyển, bỏ ghim, chốt chỉ admin được gọi; xem phương án (`GET /dispatch/:date`) cho admin và nhân viên nhập đơn. Mỗi lần thay đổi MUST phát sự kiện realtime để các màn hình đang mở cập nhật.
 
 #### Scenario: Xếp lại sau khi đã chốt
 - **WHEN** phương án đang `final` ở phiên bản 2 và admin bấm "Xếp lại"
@@ -141,6 +141,10 @@ Hệ thống SHALL lưu đúng một phương án xếp ship cho mỗi ngày; m�
 #### Scenario: Nhân viên nhập đơn xem phương án
 - **WHEN** người dùng vai trò `entry` mở màn hình Xếp ship
 - **THEN** họ thấy các lượt và tuyến nhưng không có nút "Xếp lại", "Chốt & gửi" và không kéo-thả được
+
+#### Scenario: Xếp lại được ghi nhật ký
+- **WHEN** admin bấm "Xếp lại" ngày 2026-11-20 với số người ship cùng lúc là 3
+- **THEN** có bản ghi nhật ký `dispatch`/`2026-11-20`/`run` với `after` chứa phiên bản mới và `settings.maxConcurrent` = 3
 
 ### Requirement: Sửa tay bằng kéo-thả và ghim đơn
 Admin SHALL đổi người ship hoặc vị trí của một đơn bằng kéo-thả hoặc menu ("Chuyển cho …", "Giao sớm hơn ↑", "Giao muộn hơn ↓") qua `POST /dispatch/:date/move`. Hệ thống MUST đánh dấu đơn đó là sửa tay (📌) kèm vị trí ghim nếu có, giữ nguyên người ship hiện tại của mọi đơn khác, xếp lại các tuyến và giữ nguyên trạng thái nháp/đã chốt để người ship thấy ngay. Khi "Xếp lại", các đơn đã ghim MUST giữ người ship (và vị trí nếu có), được tính vào tải trước khi gán đơn khác và không bị gắn cờ quá trần. "Bỏ ghim" (`POST /dispatch/:date/unpin`) MUST bỏ cờ sửa tay và vị trí ghim mà không xếp lại; lần "Xếp lại" sau đơn đó được xếp tự động.

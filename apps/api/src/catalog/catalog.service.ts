@@ -26,6 +26,9 @@ function subUnitData(subUnit: string | null | undefined, factor: number | null |
   return { subUnit: name, subUnitFactor: name ? factor! : null };
 }
 
+/** Bản ghi chưa xoá mềm (món, mức giá, khách). */
+export const LIVE = { deletedAt: null };
+
 const priceRow = (p: Price) => ({
   productId: p.productId,
   tier: p.tier as PriceTier,
@@ -45,17 +48,17 @@ export class CatalogService {
   /** Danh sách món kèm giá hiệu lực tại `date`. */
   async list(date = todayVN(), includeInactive = false): Promise<ProductView[]> {
     const products = await this.prisma.product.findMany({
-      where: includeInactive ? {} : { active: true },
-      include: { prices: true },
+      where: { deletedAt: null, ...(includeInactive ? {} : { active: true }) },
+      include: { prices: { where: LIVE } },
       orderBy: [{ sortOrder: 'asc' }, { group: 'asc' }, { name: 'asc' }],
     });
     return products.map((p) => this.view(p, p.prices, date));
   }
 
   async detail(id: number): Promise<ProductDetail> {
-    const p = await this.prisma.product.findUnique({
-      where: { id },
-      include: { prices: { orderBy: [{ tier: 'asc' }, { effectiveFrom: 'desc' }] } },
+    const p = await this.prisma.product.findFirst({
+      where: { id, ...LIVE },
+      include: { prices: { where: LIVE, orderBy: [{ tier: 'asc' }, { effectiveFrom: 'desc' }] } },
     });
     if (!p) throw new NotFoundException('Không tìm thấy món');
     return {
@@ -109,7 +112,7 @@ export class CatalogService {
   ) {
     const price = this.normalizePrice(data);
     const sub = subUnitData(data.subUnit, data.subUnitFactor);
-    const dup = await this.prisma.product.findFirst({ where: { name: { equals: data.name.trim(), mode: 'insensitive' } } });
+    const dup = await this.prisma.product.findFirst({ where: { ...LIVE, name: { equals: data.name.trim(), mode: 'insensitive' } } });
     if (dup) throw new BadRequestException(`Đã có món "${dup.name}"`);
     const p = await this.prisma.product.create({
       data: {
@@ -132,7 +135,8 @@ export class CatalogService {
     data: Partial<Pick<Product, 'name' | 'group' | 'unit' | 'allowDecimal' | 'active' | 'note' | 'sortOrder'>> & SubUnitInput,
     userId: number,
   ) {
-    const before = await this.prisma.product.findUniqueOrThrow({ where: { id } });
+    const before = await this.prisma.product.findFirst({ where: { id, ...LIVE } });
+    if (!before) throw new NotFoundException('Không tìm thấy món');
     const { subUnit, subUnitFactor, ...rest } = data;
     // Chỉ đổi đơn vị phụ khi có gửi; kiểm tra trên giá trị sau khi gộp với món hiện tại.
     const sub =
@@ -156,13 +160,13 @@ export class CatalogService {
 
   private async affectedItems(productId: number, tier: PriceTier, from: string) {
     const next = await this.prisma.price.findFirst({
-      where: { productId, tier, effectiveFrom: { gt: toDate(from) } },
+      where: { productId, tier, ...LIVE, effectiveFrom: { gt: toDate(from) } },
       orderBy: { effectiveFrom: 'asc' },
     });
     // Giá Lẻ áp cho khách không phải Sỉ, và cho khách Sỉ ở những ngày trước giá Sỉ đầu tiên (resolvePrice rơi về giá Lẻ).
     const firstWholesale =
       tier === 'retail'
-        ? await this.prisma.price.findFirst({ where: { productId, tier: 'wholesale' }, orderBy: { effectiveFrom: 'asc' } })
+        ? await this.prisma.price.findFirst({ where: { productId, tier: 'wholesale', ...LIVE }, orderBy: { effectiveFrom: 'asc' } })
         : null;
     const who: Prisma.OrderWhereInput =
       tier === 'wholesale'
@@ -186,8 +190,9 @@ export class CatalogService {
 
   async addPrice(productId: number, input: PriceInput & { repriceOrders?: boolean }, userId: number) {
     const price = this.normalizePrice(input);
-    const exists = await this.prisma.price.findUnique({
-      where: { productId_tier_effectiveFrom: { productId, tier: price.tier, effectiveFrom: toDate(price.effectiveFrom) } },
+    if (!(await this.prisma.product.findFirst({ where: { id: productId, ...LIVE } }))) throw new NotFoundException('Không tìm thấy món');
+    const exists = await this.prisma.price.findFirst({
+      where: { productId, tier: price.tier, effectiveFrom: toDate(price.effectiveFrom), ...LIVE },
     });
     if (exists) throw new BadRequestException('Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng');
     await this.prisma.$transaction(async (tx) => {
@@ -214,33 +219,39 @@ export class CatalogService {
       orderIds.add(it.orderId);
     }
     for (const id of orderIds) await recomputeOrderTotals(tx, id);
-    if (items.length) await this.audit.log(userId, 'orderItem', itemIds.join(','), 'reprice', null, { unitPrice, unitProfit }, tx);
+    const before = items.map(({ id, orderId, unitPrice, unitProfit }) => ({ id, orderId, unitPrice, unitProfit }));
+    if (items.length) await this.audit.log(userId, 'orderItem', itemIds.join(','), 'reprice', before, { unitPrice, unitProfit }, tx);
   }
 
   async deletePrice(priceId: number, userId: number) {
-    const p = await this.prisma.price.findUniqueOrThrow({ where: { id: priceId } });
-    await this.prisma.price.delete({ where: { id: priceId } });
-    await this.audit.log(userId, 'price', priceId, 'delete', p, null);
+    const p = await this.prisma.price.findFirst({ where: { id: priceId, ...LIVE } });
+    if (!p) throw new NotFoundException('Không tìm thấy mức giá');
+    // Xoá mềm: giữ bản ghi để tra lại theo nhật ký.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.price.update({ where: { id: priceId }, data: { deletedAt: new Date() } });
+      await this.audit.log(userId, 'price', priceId, 'delete', p, null, tx);
+    });
     this.events.emit('catalog');
     return this.detail(p.productId);
   }
 
-  /** Ghép món: mọi dòng đơn và giá chuyển sang món giữ lại; món bị ghép bị xoá. */
+  /** Ghép món: mọi dòng đơn và giá chuyển sang món giữ lại; món bị ghép (và giá trùng ngày của nó) bị xoá mềm. */
   async merge(keepId: number, mergeId: number, userId: number) {
     if (keepId === mergeId) throw new BadRequestException('Chọn hai món khác nhau');
     await this.prisma.$transaction(async (tx) => {
-      const merged = await tx.product.findUniqueOrThrow({ where: { id: mergeId }, include: { prices: true } });
+      const now = new Date();
+      const merged = await tx.product.findFirst({ where: { id: mergeId, ...LIVE }, include: { prices: { where: LIVE } } });
+      if (!merged || !(await tx.product.findFirst({ where: { id: keepId, ...LIVE } }))) throw new NotFoundException('Không tìm thấy món');
+      const orderItemIds = (await tx.orderItem.findMany({ where: { productId: mergeId }, select: { id: true }, orderBy: { id: 'asc' } })).map((i) => i.id);
       await tx.orderItem.updateMany({ where: { productId: mergeId }, data: { productId: keepId } });
       for (const pr of merged.prices) {
-        const clash = await tx.price.findUnique({
-          where: { productId_tier_effectiveFrom: { productId: keepId, tier: pr.tier, effectiveFrom: pr.effectiveFrom } },
-        });
-        if (clash) await tx.price.delete({ where: { id: pr.id } });
-        else await tx.price.update({ where: { id: pr.id }, data: { productId: keepId } });
+        const clash = await tx.price.findFirst({ where: { productId: keepId, tier: pr.tier, effectiveFrom: pr.effectiveFrom, ...LIVE } });
+        // Trùng ngày: giá của món giữ lại thắng; giá của món bị ghép xoá mềm và ở lại với món đó.
+        await tx.price.update({ where: { id: pr.id }, data: clash ? { deletedAt: now } : { productId: keepId } });
       }
       await tx.prepCheck.deleteMany({ where: { productId: mergeId } });
-      await tx.product.delete({ where: { id: mergeId } });
-      await this.audit.log(userId, 'product', mergeId, 'merge', merged, { keepId }, tx);
+      await tx.product.update({ where: { id: mergeId }, data: { deletedAt: now } });
+      await this.audit.log(userId, 'product', mergeId, 'merge', merged, { keepId, orderItemIds }, tx);
     });
     this.events.emit('catalog');
     this.events.emit('orders');

@@ -65,6 +65,13 @@ export async function nextOrderCode(tx: Prisma.TransactionClient, date: string) 
   return formatOrderCode(date, last);
 }
 
+/** Khách chưa bị gộp (xoá mềm); không có → 404. */
+async function liveCustomer(tx: Prisma.TransactionClient, id: number) {
+  const c = await tx.customer.findFirst({ where: { id, deletedAt: null } });
+  if (!c) throw new NotFoundException('Không tìm thấy khách');
+  return c;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -181,7 +188,8 @@ export class OrdersService {
   ) {
     if (!items.length) throw new BadRequestException('Đơn phải có ít nhất một món');
     const ids = [...new Set(items.map((i) => i.productId))];
-    const products = await tx.product.findMany({ where: { id: { in: ids } }, include: { prices: true } });
+    // Món đã ghép (xoá mềm) không chọn được; mức giá đã xoá không dùng để tính giá.
+    const products = await tx.product.findMany({ where: { id: { in: ids }, deletedAt: null }, include: { prices: { where: { deletedAt: null } } } });
     return items.map((it) => {
       const p = products.find((x) => x.id === it.productId);
       if (!p) throw new BadRequestException(`Món #${it.productId} không tồn tại`);
@@ -212,7 +220,7 @@ export class OrdersService {
     this.checkAdjustment(dto);
     const id = await this.prisma.$transaction(async (tx) => {
       let customer;
-      if (dto.customerId) customer = await tx.customer.findUniqueOrThrow({ where: { id: dto.customerId } });
+      if (dto.customerId) customer = await liveCustomer(tx, dto.customerId);
       else if (dto.newCustomer?.name) {
         const addr = await cleanAddress(this.prisma, dto.newCustomer.locationCode, dto.newCustomer.room);
         customer = await tx.customer.create({ data: { name: dto.newCustomer.name.trim(), phone: dto.newCustomer.phone || null, ...addr } });
@@ -261,7 +269,7 @@ export class OrdersService {
     this.checkAdjustment(dto);
     await this.prisma.$transaction(async (tx) => {
       const customerId = dto.customerId ?? before.customerId;
-      const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
+      const customer = await liveCustomer(tx, customerId);
       const sameDate = isoDate(before.date) === dto.date;
       const keep = new Map(
         sameDate ? before.items.map((i) => [i.productId, { unitPrice: i.unitPrice, unitProfit: i.unitProfit }]) : [],

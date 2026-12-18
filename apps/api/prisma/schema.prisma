@@ -49,6 +49,8 @@ model Product {
   prices        Price[]
   items         OrderItem[]
   prepChecks    PrepCheck[]
+  /// Xoá mềm (món đã bị ghép); bản ghi giữ lại để tra lịch sử.
+  deletedAt     DateTime?
 }
 
 model Price {
@@ -61,8 +63,8 @@ model Price {
   profit        Int
   createdById   Int?
   createdAt     DateTime @default(now())
-
-  @@unique([productId, tier, effectiveFrom])
+  /// Xoá mềm; duy nhất (productId, tier, effectiveFrom) chỉ áp cho mức giá chưa xoá: chỉ mục một phần "Price_active_unique" viết tay trong migration.
+  deletedAt     DateTime?
 }
 
 model Customer {
@@ -80,6 +82,8 @@ model Customer {
   createdAt    DateTime @default(now())
   orders       Order[]
   addresses    CustomerAddress[]
+  /// Xoá mềm (khách đã bị gộp); khác `archived` (lưu trữ, vẫn hiện ở ?all=1).
+  deletedAt    DateTime?
 }
 
 /// Địa chỉ phụ của khách; địa chỉ mặc định vẫn ở Customer.locationCode/room.

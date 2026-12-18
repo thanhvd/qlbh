@@ -17,7 +17,7 @@ Hệ thống SHALL trả về trong `GET /api/config?date=YYYY-MM-DD` (mọi ng�
 - **THEN** `offToday` và `availability` tính theo ngày hôm nay giờ Việt Nam
 
 ### Requirement: Quản lý tòa / điểm giao
-Admin SHALL lưu danh sách tòa qua `PUT /api/config/locations` với `items` gồm `code` (bắt buộc), `name` (mặc định rỗng), `minutes` (số nguyên ≥ 1, phút giao tính từ nhà), `far` (Xa/Gần), `sortOrder` (mặc định 0). Mã tòa MUST được chuẩn hoá (ví dụ "h3.1" → "H31") rồi upsert theo mã; tòa không có trong danh sách gửi lên không bị xoá. Xoá qua `DELETE /api/config/locations/:code` MUST bị từ chối với 400 "Tòa X đã có N đơn, không xoá được" khi tòa đã có đơn. Web gửi `sortOrder` theo thứ tự dòng trên màn hình.
+Admin SHALL lưu danh sách tòa qua `PUT /api/config/locations` với `items` gồm `code` (bắt buộc), `name` (mặc định rỗng), `minutes` (số nguyên ≥ 1, phút giao tính từ nhà), `far` (Xa/Gần), `sortOrder` (mặc định 0). Mã tòa MUST được chuẩn hoá (ví dụ "h3.1" → "H31") rồi upsert theo mã; tòa không có trong danh sách gửi lên không bị xoá. Xoá qua `DELETE /api/config/locations/:code` MUST chuẩn hoá `:code` theo cùng quy tắc với PUT, MUST bị từ chối với 400 "Tòa X đã có N đơn, không xoá được" khi tòa đã có đơn, trả 404 khi không có tòa đó, và khi xoá được MUST ghi nhật ký `location` `delete`. Web gửi `sortOrder` theo thứ tự dòng trên màn hình.
 
 #### Scenario: Thêm tòa với mã viết thường
 - **WHEN** admin lưu tòa có `code` "h 2", `minutes` 10, `far` true
@@ -26,6 +26,10 @@ Admin SHALL lưu danh sách tòa qua `PUT /api/config/locations` với `items` g
 #### Scenario: Xoá tòa đã có đơn
 - **WHEN** admin xoá tòa "H1" đang được 3 đơn dùng
 - **THEN** hệ thống trả 400 "Tòa H1 đã có 3 đơn, không xoá được" và tòa vẫn còn
+
+#### Scenario: Xoá tòa với mã viết lệch
+- **WHEN** tòa "H31" chưa có đơn và admin gọi `DELETE /api/config/locations/h3.1`
+- **THEN** tòa "H31" bị xoá và có bản ghi nhật ký `location`/`H31`/`delete`
 
 ### Requirement: Quản lý ca giao
 Ca giao SHALL được biểu diễn bằng số phút trong ngày (390 = 6h30). Admin SHALL thay toàn bộ danh sách ca qua `PUT /api/config/slots` trong một transaction: ca không có trong danh sách MUST bị xoá, ca có trong danh sách được upsert. `evening` mặc định là `minutes >= 900` (từ 15h), `active` mặc định `true`. Web cho bấm vào ca để bật/tắt `active`, × để xoá, và thêm ca bằng ô chọn giờ.
@@ -81,7 +85,7 @@ Admin SHALL lưu tham số xếp ship qua `PUT /api/config/dispatch` gồm 7 s�
 - **THEN** hệ thống trả 400 và không lưu
 
 ### Requirement: Quản lý người dùng
-Admin SHALL xem danh sách qua `GET /api/config/users` (chỉ `id`, `name`, `phone`, `roles`, `active`, không trả PIN) và tạo/sửa qua `POST /api/config/users`. `phone` MUST gồm 9–11 chữ số; `roles` MUST là danh sách không rỗng trong `admin`, `entry`, `shipper`; `pin` (4–6 số) MUST có khi tạo mới ("Cần PIN cho người dùng mới"), khi sửa để trống thì giữ PIN cũ. Khi người dùng bị đặt `active = false`, hệ thống SHALL xoá mọi phiên của người đó. SĐT trùng MUST trả 409.
+Admin SHALL xem danh sách qua `GET /api/config/users` (chỉ `id`, `name`, `phone`, `roles`, `active`, không trả PIN) và tạo/sửa qua `POST /api/config/users`. `phone` MUST gồm 9–11 chữ số; `roles` MUST là danh sách không rỗng trong `admin`, `entry`, `shipper`; `pin` (4–6 số) MUST có khi tạo mới ("Cần PIN cho người dùng mới"), khi sửa để trống thì giữ PIN cũ. Khi sửa có PIN mới, hệ thống SHALL đặt lại `failedLogins` về 0, xoá thời điểm khoá (mở khoá tài khoản) và xoá mọi phiên của người đó. Khi người dùng bị đặt `active = false`, hệ thống SHALL xoá mọi phiên của người đó. SĐT trùng MUST trả 409. Mỗi lần tạo/sửa thành công SHALL phát sự kiện realtime `config`.
 
 #### Scenario: Tạo người dùng không có PIN
 - **WHEN** admin tạo người dùng mới không có `pin`
@@ -90,6 +94,14 @@ Admin SHALL xem danh sách qua `GET /api/config/users` (chỉ `id`, `name`, `pho
 #### Scenario: Tắt người dùng
 - **WHEN** admin bỏ chọn "Hoạt động" của một người dùng và lưu
 - **THEN** mọi phiên của người dùng đó bị xoá và họ không đăng nhập lại được
+
+#### Scenario: Đặt PIN mới cho tài khoản bị khoá
+- **WHEN** tài khoản đang bị khoá, đang đăng nhập trên 2 máy, và admin lưu người dùng đó với PIN mới
+- **THEN** tài khoản hết bị khoá, cả 2 máy bị đăng xuất và người dùng đăng nhập được bằng PIN mới
+
+#### Scenario: Sửa người dùng không đổi PIN
+- **WHEN** admin đổi tên một người dùng đang hoạt động và để trống PIN
+- **THEN** PIN và các phiên đang có của người đó được giữ nguyên
 
 ### Requirement: Chốt sổ ngày
 Hệ thống SHALL cho mọi người đã đăng nhập xem 60 ngày đã chốt gần nhất qua `GET /api/config/closed-days` (mới nhất trước). Admin SHALL chốt sổ qua `POST /api/config/closed-days/:date` (ghi người chốt, gọi lại không lỗi) và mở lại qua `DELETE /api/config/closed-days/:date`. Sau khi chốt, chỉ admin MUST được tạo/sửa đơn của ngày đó.

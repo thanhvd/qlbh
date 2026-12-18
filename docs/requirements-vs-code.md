@@ -32,8 +32,8 @@ Trạng thái: **Đúng** = làm như doc · **Khác** = làm nhưng khác doc �
 | 1 | **Mã đơn `PTN-YYMMDD-NNNN` chưa có.** Bảng `Order` chỉ có `id` tự tăng; không hiển thị, không tìm được theo mã; khi nhập dữ liệu cũ bỏ qua cột R "Mã đơn" của SỔ ĐƠN. | §3, §4, §6, §10 | Bill, nội dung chuyển khoản và đối soát ngân hàng đều cần mã này. |
 | 2 | **Bill giao hàng và VietQR theo đơn chưa có.** Chỉ có "In A4" (danh sách) và "In nhãn túi" in từ trình duyệt; chưa có mẫu bill, PDF phía server, tài khoản ngân hàng trong Cấu hình. | §8, §13 (Q8) | **Mâu thuẫn:** doc Q8 ghi "đã chốt đưa vào MVP", README xếp VietQR vào Giai đoạn 2. Cần chốt lại. |
 | 3 | **Người ship chưa có nhãn ngắn (T/P/L) và bill chưa sắp theo người ship → lượt.thứ tự.** Nhãn tuyến dùng tên đầy đủ; danh sách giao ở Chuẩn bị sắp theo id người ship (#28). | §4, §8 | Cần cho việc cắt bill giao thẳng từng người. |
-| 4 | **Bảo mật mới làm một phần.** Khoá đăng nhập theo tài khoản, chưa theo IP; admin không mở khoá được (#5); thông báo khoá lộ SĐT (#14); người ship gọi được API danh mục và cấu hình (#15); socket gửi sự kiện cho mọi client (#16). | §2, §11 | |
-| 5 | **Audit và xoá mềm mới làm một phần.** "Xếp lại" và xoá tòa không ghi audit (#22, #23); cập nhật lại giá không lưu giá cũ; xoá mức giá, gộp món, gộp khách là xoá cứng. | §11 | |
+| 4 | **Bảo mật mới làm một phần.** Khoá đăng nhập theo tài khoản, chưa theo IP; admin không mở khoá được (#5); thông báo khoá lộ SĐT (#14); người ship gọi được API danh mục và cấu hình (#15); socket gửi sự kiện cho mọi client (#16). | §2, §11 | Đã làm trong #37 (giới hạn theo IP, #5, #14, #16); #15 đóng theo doc |
+| 5 | **Audit và xoá mềm mới làm một phần.** "Xếp lại" và xoá tòa không ghi audit (#22, #23); cập nhật lại giá không lưu giá cũ; xoá mức giá, gộp món, gộp khách là xoá cứng. | §11 | Đã làm trong #37 |
 | 6 | **Chạy song song với sheet bị ảnh hưởng bởi #1.** Nhập lại ghi đè trạng thái và ghi chú đã sửa trong app. | §10 | Doc yêu cầu dùng song song 1 tuần và chạy lại script nhiều lần. |
 
 ## Kế hoạch đóng khoảng trống
@@ -125,7 +125,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 4 | settings: tài khoản nhận tiền (BIN, số TK, chủ TK), tên shop in bill | Chưa làm | `config` | Không có trường/khoá setting nào cho ngân hàng hay tên shop |
 | 4 | audit_log: thời điểm, user, bảng, id, trước, sau | Đúng | `audit` | `AuditLog` (+ action); không có màn hình xem (#27) |
 | 4 | Thành tiền = Σ(SL×giá)+±; lãi = Σ(SL×lãi)+± | Đúng | `orders` | `orderTotals` |
-| 4 | Không xoá cứng món/khách đã có đơn, chỉ ẩn | Đúng | `catalog`, `customers` | `active`/`archived`; ghép món/khách thì xoá bản bị ghép sau khi chuyển đơn |
+| 4 | Không xoá cứng món/khách đã có đơn, chỉ ẩn | Đúng | `catalog`, `customers` | `active`/`archived`; ghép món/khách thì xoá mềm (`deletedAt`) bản bị ghép sau khi chuyển đơn |
 | 4 | Tách trạng thái giao/thanh toán; lưu ngày thu, hình thức, nơi ghi nhận | Đúng | `orders` | `deliveryStatus`, `paid`, `paidAt`, `paymentMethod`, `paidVia` |
 | 4 | Nợ trên đơn (số lần nhắc, ngày nhắc gần nhất, ghi chú) + bảng debt_reminders | Đúng | `debts` | `reminderCount`, `lastRemindedAt`, `debtNote`, `DebtReminder` |
 | 4 | Trạng thái nợ tính ra: Đã thu / Còn nợ / Chưa giao | Đúng | `debts` | `debtStatus` trong `packages/shared/src/debt.ts` (+ trạng thái cancelled) |
@@ -304,15 +304,15 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 11 | GĐ1: báo rõ khi mất mạng, không mất dữ liệu đang nhập | Đúng | — | Banner mất mạng ở `App.tsx`, `api.ts`; form giữ dữ liệu |
 | 11 | GĐ2: ship đánh dấu offline, tự đồng bộ | Ngoài MVP | — | Không có service worker |
 | 11 | Tự vận hành, không SaaS/CDN/font ngoài; chỉ tên miền + Let's Encrypt | Đúng | — | Font @fontsource, Caddy tự cấp chứng chỉ, không gọi dịch vụ ngoài |
-| 11 | Bảo mật app: HTTPS, băm PIN, quyền ở server, SĐT khách theo quyền, giới hạn đăng nhập sai | Một phần | `auth` | bcryptjs, HSTS, guard server; khoá theo tài khoản, chưa theo IP; #5, #14, #15, #16 |
+| 11 | Bảo mật app: HTTPS, băm PIN, quyền ở server, SĐT khách theo quyền, giới hạn đăng nhập sai | Đúng | `auth`, `realtime` | bcryptjs, HSTS, guard server; khoá theo tài khoản + 20 lần sai/15′ theo IP; admin đặt PIN mới để mở khoá; thông báo khoá không lộ SĐT; socket kiểm lại phiên mỗi phút |
 | 11 | Máy chủ: SSH khoá, tắt root, ufw 80/443/SSH, fail2ban, tự cập nhật; CSDL không ra Internet | Đúng | — | Hướng dẫn tay ở `infra/server-setup.md`; postgres ở mạng `internal` |
 | 11 | pg_dump hằng đêm, giữ 30 bản, mã hoá, đẩy sang nơi thứ hai | Đúng | — | `infra/backup/backup.sh` (gpg AES256), rsync kéo về máy nhà |
 | 11 | Thử khôi phục mỗi tháng; khôi phục trong 1 giờ | Đúng | — | `infra/restore.sh` + `--test`; quy trình tháng trong server-setup.md (làm tay) |
 | 11 | Xuất toàn bộ dữ liệu ra Excel bất cứ lúc nào | Một phần | `reports` | Chỉ xuất sổ đơn, báo cáo, công nợ; không xuất khách, món, bảng giá |
 | 11 | Uptime Kuma mỗi phút; cảnh báo ổ đĩa > 80%, backup lỗi, chứng chỉ sắp hết hạn | Đúng | — | Compose có uptime-kuma; `check-disk.sh`, push từ backup; monitor cấu hình tay |
 | 11 | Log xoay vòng, giữ 14 ngày | Khác | — | Log container giới hạn 10MB × 14 file (theo dung lượng); journald 14 ngày |
-| 11 | Lịch sử mọi sửa/xoá đơn, giá, trạng thái thu, nhắc nợ | Một phần | `audit` | Có ghi; nhưng "Xếp lại" không audit (#23), xoá tòa không audit (#22), cập nhật lại giá chưa lưu giá cũ |
-| 11 | Xoá là xoá mềm | Một phần | `orders`, `catalog` | Đơn xoá mềm (`deletedAt`); xoá mức giá, ghép món/khách là xoá cứng (có audit) |
+| 11 | Lịch sử mọi sửa/xoá đơn, giá, trạng thái thu, nhắc nợ | Đúng | `audit` | Có ghi, kể cả "Xếp lại", xoá tòa, giá cũ khi cập nhật lại giá, danh sách dòng đơn/đơn đã chuyển khi ghép món/khách |
+| 11 | Xoá là xoá mềm | Đúng | `orders`, `catalog`, `customers` | Đơn, mức giá, món bị ghép, khách bị gộp đều xoá mềm (`deletedAt`) |
 | 11 | Chi phí chỉ VPS + tên miền, cấu hình 2 vCPU/2–4GB/Ubuntu 24.04 | Đúng | — | Không phụ thuộc trả phí; server-setup.md cho Ubuntu 24.04 |
 | 11 | Tham số kinh doanh trong dữ liệu, chủ shop tự sửa; triển khai lại một lệnh | Đúng | `config`, `catalog` | Giá, ca, tòa, ship, tham số trong DB; `./infra/deploy.sh` |
 | 11 | Unit test giá theo ngày, trạng thái nợ, xếp ship (dữ liệu thật 20/11) | Đúng | — | `packages/shared/src/core.test.ts`, `dispatch.test.ts`, `dispatch-20-11.test.ts` |

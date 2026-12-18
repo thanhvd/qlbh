@@ -178,10 +178,12 @@ export class ConfigController {
 
   @Roles('admin')
   @Delete('locations/:code')
-  async deleteLocation(@Param('code') code: string) {
+  async deleteLocation(@Param('code') raw: string, @CurrentUser() u: AuthUser) {
+    const code = normalizeLocation(raw);
     const used = await this.prisma.order.count({ where: { locationCode: code } });
     if (used) throw new BadRequestException(`Tòa ${code} đã có ${used} đơn, không xoá được`);
-    await this.prisma.location.delete({ where: { code } });
+    const before = await this.prisma.location.delete({ where: { code } });
+    await this.audit.log(u.id, 'location', code, 'delete', before, null);
     this.events.emit('config');
     return { ok: true };
   }
@@ -316,11 +318,15 @@ export class ConfigController {
     const data = { name: dto.name, phone: dto.phone, roles: dto.roles, active: dto.active ?? true };
     if (!dto.id && !dto.pin) throw new BadRequestException('Cần PIN cho người dùng mới');
     const pinHash = dto.pin ? await hashPin(dto.pin) : undefined;
+    // Đặt PIN mới = mở khoá tài khoản (#5): xoá bộ đếm sai/thời điểm khoá.
+    const unlock = pinHash ? { pinHash, failedLogins: 0, lockedUntil: null } : {};
     const user = dto.id
-      ? await this.prisma.user.update({ where: { id: dto.id }, data: { ...data, ...(pinHash ? { pinHash } : {}) } })
+      ? await this.prisma.user.update({ where: { id: dto.id }, data: { ...data, ...unlock } })
       : await this.prisma.user.create({ data: { ...data, pinHash: pinHash! } });
-    if (!user.active) await this.prisma.session.deleteMany({ where: { userId: user.id } });
+    // Tắt tài khoản hoặc đổi PIN → đăng xuất mọi máy của người đó.
+    if (!user.active || (dto.id && pinHash)) await this.prisma.session.deleteMany({ where: { userId: user.id } });
     await this.audit.log(u.id, 'user', user.id, dto.id ? 'update' : 'create', null, data);
+    this.events.emit('config');
     return { id: user.id };
   }
 

@@ -145,6 +145,8 @@ export class DispatchService {
         // Xếp lại toàn bộ → về nháp, phải Chốt & gửi lại; kéo-thả (có pins) giữ trạng thái để người ship thấy ngay.
         update: { ...data, version: { increment: 1 }, ...(opts.pins ? {} : { status: 'draft' }) },
       });
+      // "Xếp lại" (không có pins); kéo-thả đã ghi `move` riêng.
+      if (!opts.pins) await this.audit.log(user.id, 'dispatch', date, 'run', null, { version: plan.version, settings }, tx);
       await tx.dispatchStop.deleteMany({ where: { planId: plan.id } });
       await tx.dispatchStop.createMany({
         data: result.stops.map((s) => {

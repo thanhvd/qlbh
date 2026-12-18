@@ -66,4 +66,4 @@ Menu "Nhập từ Google Sheet" (admin): chọn CSV của BẢNG GIÁ, SỔ ĐƠ
 
 - Playwright cho các luồng chính (đã chạy thử bằng tay qua trình duyệt headless: mở 10 màn hình, tạo đơn qua form, không lỗi console).
 - Toàn bộ Giai đoạn 2 (khách tự đặt, thực đơn ngày, offline). QR VietQR trên bill thuộc MVP theo doc §13 Q8 và đã làm (Cài đặt → Tài khoản nhận chuyển khoản); tự khớp sao kê / webhook ngân hàng để giai đoạn sau — hiện đối soát tay: gõ mã đơn `PTN-…` ở Thu nợ, chọn Đã thu → Chuyển khoản.
-- Còn lại từ code review (mức thấp): một số bản ghi audit (đổi trạng thái, xoá giá, ghép món/khách) ghi ngoài transaction; audit "cập nhật lại giá" chưa lưu giá cũ; chưa giới hạn đăng nhập theo IP (đã có khoá theo tài khoản, tăng dần 15′/30′/45′…); người ship gọi được `GET /config` (thấy danh sách người ship, ca, tòa).
+- Còn lại từ code review (mức thấp): một số bản ghi audit (đổi trạng thái) ghi ngoài transaction; người ship gọi được `GET /config` (thấy danh sách người ship, ca, tòa).

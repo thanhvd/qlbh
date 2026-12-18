@@ -63,7 +63,7 @@ export class ImportController {
   async preview(@UploadedFiles() files: CsvFiles, @Body() dto: ImportDto) {
     const a = this.read(files, dto);
     const [products, locations] = await Promise.all([
-      this.prisma.product.findMany({ select: { name: true } }),
+      this.prisma.product.findMany({ where: { deletedAt: null }, select: { name: true } }),
       this.prisma.location.findMany({ select: { code: true } }),
     ]);
     const existing = new Set(products.map((p) => fold(p.name)));
@@ -106,7 +106,8 @@ export class ImportController {
 
         // Món: gom theo tên gốc (không dấu), dùng lại món đã có.
         const decimal = new Set(a.orders.flatMap((o) => o.items.filter((i) => !Number.isInteger(i.qty)).map((i) => fold(i.productName))));
-        const byName = new Map((await tx.product.findMany()).map((p) => [fold(p.name), p]));
+        // Món/khách/mức giá đã xoá mềm (đã ghép, đã xoá) không dùng để khớp.
+        const byName = new Map((await tx.product.findMany({ where: { deletedAt: null } })).map((p) => [fold(p.name), p]));
         const productOf = new Map<string, number>(); // fold(sourceName) → productId
         for (const m of productMap) {
           const key = fold(m.baseName);
@@ -132,16 +133,14 @@ export class ImportController {
         }
         for (const p of prices.values()) {
           const effectiveFrom = toDate(p.effectiveFrom);
-          await tx.price.upsert({
-            where: { productId_tier_effectiveFrom: { productId: p.productId, tier: p.tier, effectiveFrom } },
-            create: { ...p, effectiveFrom, createdById: user.id },
-            update: { price: p.price, profit: p.profit },
-          });
+          const old = await tx.price.findFirst({ where: { productId: p.productId, tier: p.tier, effectiveFrom, deletedAt: null } });
+          if (old) await tx.price.update({ where: { id: old.id }, data: { price: p.price, profit: p.profit } });
+          else await tx.price.create({ data: { ...p, effectiveFrom, createdById: user.id } });
           c.prices++;
         }
 
         // Khách: tên sau gộp + tòa + phòng; khớp khách cũ theo tên hoặc tên khác.
-        const customers = await tx.customer.findMany();
+        const customers = await tx.customer.findMany({ where: { deletedAt: null } });
         const customerOf = new Map<string, (typeof customers)[number]>();
         const findCustomer = (name: string, loc: string | null, room: string | null) =>
           customers.find((x) => x.locationCode === loc && x.room === room && [x.name, ...x.aliases].some((n) => fold(n) === fold(name)));

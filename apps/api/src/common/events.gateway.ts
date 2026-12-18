@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import { OnGatewayConnection, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { userFromCookie } from './auth';
@@ -16,6 +17,14 @@ export class EventsGateway implements OnGatewayConnection {
   async handleConnection(client: Socket) {
     const user = await userFromCookie(this.prisma, client.handshake.headers.cookie);
     if (!user) client.disconnect(true);
+  }
+
+  /** Phiên chỉ kiểm lúc bắt tay → kiểm lại mỗi phút: phiên hết hạn/bị xoá hoặc người dùng bị tắt thì ngắt (#16). */
+  @Interval(60_000)
+  async recheck() {
+    for (const client of this.server?.sockets.sockets.values() ?? []) {
+      if (!(await userFromCookie(this.prisma, client.handshake.headers.cookie))) client.disconnect(true);
+    }
   }
 
   emit(topic: Topic, date?: string | null) {

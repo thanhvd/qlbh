@@ -1,5 +1,16 @@
 ## MODIFIED Requirements
 
+### Requirement: Ghi nhật ký trong transaction khi có thể
+Dịch vụ nhật ký SHALL nhận tuỳ chọn transaction client; khi thao tác nghiệp vụ chạy trong transaction và truyền client đó, bản ghi nhật ký MUST được ghi cùng transaction (thao tác lỗi thì nhật ký cũng không còn). Hiện ghi trong transaction: tạo đơn, sửa đơn, nhắc/bỏ nhắc nợ, thêm giá, xoá giá, áp lại giá cho dòng đơn, ghép món, ghép khách, "Xếp lại", nhập Google Sheet. Các thao tác khác ghi nhật ký sau khi thao tác chính đã lưu.
+
+#### Scenario: Tạo đơn lỗi giữa chừng
+- **WHEN** tạo đơn thất bại trong transaction
+- **THEN** không có bản ghi nhật ký `order`/`create` cho đơn đó
+
+#### Scenario: Ghép khách lỗi giữa chừng
+- **WHEN** ghép khách thất bại trong transaction
+- **THEN** không có bản ghi nhật ký `customer`/`merge`, đơn vẫn thuộc khách cũ và khách bị gộp chưa bị xoá mềm
+
 ### Requirement: Thao tác món, giá và nhập dữ liệu được ghi
 Hệ thống SHALL ghi: `product` `create` (`after` = dữ liệu gửi lên), `update` (`before`/`after` = món), `merge` (`entityId` = id món bị gộp, `before` = món bị gộp kèm giá, `after` = `{keepId, orderItemIds}` với `orderItemIds` là danh sách id dòng đơn đã chuyển sang món giữ lại); `price` `create` (`after` = mức giá) và `delete` (`before` = mức giá; mức giá bị xoá mềm nên vẫn tra được theo id); `orderItem` `reprice` với `entityId` là danh sách id dòng ngăn bởi dấu phẩy, `before` = danh sách `{id, orderId, unitPrice, unitProfit}` của từng dòng trước khi đổi và `after` = `{unitPrice, unitProfit}`; `import` `sheet` `commit` với tên file, số lượng đã nhập, các quyết định ghép và số cảnh báo.
 
@@ -16,7 +27,7 @@ Hệ thống SHALL ghi: `product` `create` (`after` = dữ liệu gửi lên), `
 - **THEN** bản ghi `product`/`8`/`merge` có `after` = `{keepId: 3, orderItemIds: [30, 31]}`
 
 ### Requirement: Thao tác cấu hình, khách và xếp ship được ghi
-Hệ thống SHALL ghi: `location` `put` và `slot` `put` (`entityId` "*", `after` = danh sách gửi lên); `shipper` `create`/`update` (`after` = người ship); `shipperAvailability` `put` (`entityId` = "id|ngày", `after` = dữ liệu gửi lên); `setting` `dispatch` `update` (`before`/`after` = tham số); `user` `create`/`update` (`after` = tên, SĐT, vai trò, hoạt động — MUST NOT chứa PIN hay hash PIN); `closedDay` `close`/`reopen`; `customer` `create`, `update` (`before`/`after`), `merge` (`entityId` = id khách bị gộp, `before` = khách bị gộp, `after` = `{keepId, orderIds}` với `orderIds` là danh sách id đơn đã chuyển sang khách giữ lại); `dispatch` (`entityId` = ngày) `move` (`after` = đơn, người ship, vị trí), `unpin` (`after` = `{orderId}`), `finalize`. Các thao tác sau hiện KHÔNG được ghi: đăng nhập/đăng xuất/đổi PIN, xoá tòa, chạy "Xếp lại", tick soạn hàng.
+Hệ thống SHALL ghi: `location` `put` và `slot` `put` (`entityId` "*", `after` = danh sách gửi lên); `location` `delete` (`entityId` = mã tòa đã chuẩn hoá, `before` = tòa); `shipper` `create`/`update` (`after` = người ship); `shipperAvailability` `put` (`entityId` = "id|ngày", `after` = dữ liệu gửi lên); `setting` `dispatch` `update` (`before`/`after` = tham số); `user` `create`/`update` (`after` = tên, SĐT, vai trò, hoạt động — MUST NOT chứa PIN hay hash PIN); `closedDay` `close`/`reopen`; `customer` `create`, `update` (`before`/`after`), `merge` (`entityId` = id khách bị gộp, `before` = khách bị gộp, `after` = `{keepId, orderIds}` với `orderIds` là danh sách id đơn đã chuyển sang khách giữ lại); `dispatch` (`entityId` = ngày) `run` ("Xếp lại", `after` = `{version, settings}`), `move` (`after` = đơn, người ship, vị trí), `unpin` (`after` = `{orderId}`), `finalize`. Các thao tác sau hiện KHÔNG được ghi: đăng nhập/đăng xuất/đổi PIN, tick soạn hàng.
 
 #### Scenario: Đổi PIN người dùng qua quản trị
 - **WHEN** admin đặt PIN mới cho người dùng 3
@@ -29,3 +40,7 @@ Hệ thống SHALL ghi: `location` `put` và `slot` `put` (`entityId` "*", `afte
 #### Scenario: Ghép khách ghi các đơn đã chuyển
 - **WHEN** admin ghép khách 9 (có đơn 40, 41) vào khách 4
 - **THEN** bản ghi `customer`/`9`/`merge` có `after` = `{keepId: 4, orderIds: [40, 41]}`
+
+#### Scenario: Xoá tòa được ghi
+- **WHEN** admin xoá tòa "H32" chưa có đơn
+- **THEN** có bản ghi `location`/`H32`/`delete` với `before` là tòa đã xoá

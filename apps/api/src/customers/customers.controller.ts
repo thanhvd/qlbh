@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CustomerType, CustomerView, mostUsedSlot, normalizeLocation, PriceTier } from '@qlbh/shared';
 import { Customer, CustomerAddress } from '@prisma/client';
@@ -111,7 +111,8 @@ export class CustomersController {
   @Get()
   async list(@Query('all') all?: string): Promise<CustomerView[]> {
     const rows = await this.prisma.customer.findMany({
-      where: all === '1' ? {} : { archived: false },
+      // Khách đã bị gộp (xoá mềm) không bao giờ hiện, kể cả ?all=1.
+      where: { deletedAt: null, ...(all === '1' ? {} : { archived: false }) },
       orderBy: { name: 'asc' },
       include: ADDRESSES,
     });
@@ -151,7 +152,7 @@ export class CustomersController {
   @Patch(':id')
   async update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCustomerDto, @CurrentUser() u: AuthUser) {
     const { addresses, ...data } = dto;
-    const before = await this.prisma.customer.findUniqueOrThrow({ where: { id }, include: ADDRESSES });
+    const before = await this.live(id);
     const addr =
       dto.locationCode !== undefined || dto.room !== undefined
         ? await cleanAddress(this.prisma, dto.locationCode !== undefined ? dto.locationCode : before.locationCode, dto.room !== undefined ? dto.room : before.room)
@@ -167,9 +168,16 @@ export class CustomersController {
     return customerView(c, (await this.usualSlots(id)).get(id) ?? null);
   }
 
+  private async live(id: number) {
+    const c = await this.prisma.customer.findFirst({ where: { id, deletedAt: null }, include: ADDRESSES });
+    if (!c) throw new NotFoundException('Không tìm thấy khách');
+    return c;
+  }
+
   /** Đơn gần nhất để "Lặp lại đơn". */
   @Get(':id/last-order')
   async lastOrder(@Param('id', ParseIntPipe) id: number) {
+    await this.live(id);
     const o = await this.prisma.order.findFirst({
       where: { customerId: id, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
@@ -187,16 +195,13 @@ export class CustomersController {
 
   /**
    * Ghép khách trùng: đơn chuyển sang khách giữ lại, tên cũ thành alias, địa chỉ (mặc định + phụ) của khách bị gộp
-   * thành địa chỉ phụ của khách giữ lại (bỏ trùng), ghi chú khác thì nối thêm.
+   * thành địa chỉ phụ của khách giữ lại (bỏ trùng), ghi chú khác thì nối thêm; khách bị gộp bị xoá mềm.
    */
   @Roles('admin')
   @Post('merge')
   async merge(@Body() dto: MergeCustomersDto, @CurrentUser() u: AuthUser) {
     if (dto.keepId === dto.mergeId) throw new BadRequestException('Chọn hai khách khác nhau');
-    const [keep, merged] = await Promise.all([
-      this.prisma.customer.findUniqueOrThrow({ where: { id: dto.keepId }, include: ADDRESSES }),
-      this.prisma.customer.findUniqueOrThrow({ where: { id: dto.mergeId }, include: ADDRESSES }),
-    ]);
+    const [keep, merged] = await Promise.all([this.live(dto.keepId), this.live(dto.mergeId)]);
     const aliases = [...new Set([...keep.aliases, merged.name, ...merged.aliases])].filter((a) => a !== keep.name);
     const keepHasDefault = !!(keep.locationCode || keep.room);
     // Khách giữ lại chưa có địa chỉ mặc định → lấy địa chỉ mặc định của khách bị gộp (như SĐT).
@@ -207,9 +212,10 @@ export class CustomersController {
       ...merged.addresses,
     ]).filter((a) => !keep.addresses.includes(a as CustomerAddress));
     const note = merged.note && merged.note !== keep.note ? [keep.note, merged.note].filter(Boolean).join('; ') : keep.note;
-    await this.prisma.$transaction([
-      this.prisma.order.updateMany({ where: { customerId: merged.id }, data: { customerId: keep.id } }),
-      this.prisma.customer.update({
+    await this.prisma.$transaction(async (tx) => {
+      const orderIds = (await tx.order.findMany({ where: { customerId: merged.id }, select: { id: true }, orderBy: { id: 'asc' } })).map((o) => o.id);
+      await tx.order.updateMany({ where: { customerId: merged.id }, data: { customerId: keep.id } });
+      await tx.customer.update({
         where: { id: keep.id },
         data: {
           aliases,
@@ -218,10 +224,12 @@ export class CustomersController {
           ...(keepHasDefault ? {} : { locationCode: merged.locationCode, room: merged.room }),
           addresses: { create: moved.map((a) => ({ locationCode: a.locationCode!, room: a.room })) },
         },
-      }),
-      this.prisma.customer.delete({ where: { id: merged.id } }),
-    ]);
-    await this.audit.log(u.id, 'customer', merged.id, 'merge', merged, { keepId: keep.id });
+      });
+      // Xoá mềm: giữ bản ghi khách bị gộp để tra lại theo nhật ký. Hai lần ghép cùng lúc → lần sau 404.
+      const gone = await tx.customer.updateMany({ where: { id: merged.id, deletedAt: null }, data: { deletedAt: new Date() } });
+      if (!gone.count) throw new NotFoundException('Không tìm thấy khách');
+      await this.audit.log(u.id, 'customer', merged.id, 'merge', merged, { keepId: keep.id, orderIds }, tx);
+    });
     this.events.emit('config');
     this.events.emit('orders');
     return { ok: true };

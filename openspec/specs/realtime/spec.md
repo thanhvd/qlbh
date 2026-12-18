@@ -6,7 +6,7 @@
 ## Requirements
 
 ### Requirement: Kết nối socket có xác thực
-Hệ thống SHALL mở cổng socket.io tại đường dẫn `/socket.io`. Khi client kết nối, hệ thống MUST đọc cookie phiên `sid` trong handshake theo cùng quy tắc với HTTP và ngắt kết nối ngay nếu không có phiên hợp lệ. Web SHALL chỉ kết nối khi đã đăng nhập (transport `websocket`, dự phòng `polling`) và ngắt khi đăng xuất.
+Hệ thống SHALL mở cổng socket.io tại đường dẫn `/socket.io`. Khi client kết nối, hệ thống MUST đọc cookie phiên `sid` trong handshake theo cùng quy tắc với HTTP và ngắt kết nối ngay nếu không có phiên hợp lệ. Sau đó hệ thống MUST kiểm tra lại phiên của mọi kết nối đang mở mỗi 60 giây và ngắt kết nối có phiên đã hết hạn, đã bị xoá (đăng xuất, đổi PIN, admin đặt PIN mới) hoặc người dùng đã bị tắt. Web SHALL chỉ kết nối khi đã đăng nhập (transport `websocket`, dự phòng `polling`) và ngắt khi đăng xuất.
 
 #### Scenario: Kết nối không có phiên
 - **WHEN** client kết nối socket không kèm cookie phiên hợp lệ
@@ -15,6 +15,10 @@ Hệ thống SHALL mở cổng socket.io tại đường dẫn `/socket.io`. Khi
 #### Scenario: Kết nối khi đã đăng nhập
 - **WHEN** người dùng đã đăng nhập mở web
 - **THEN** web giữ một kết nối socket tới `/socket.io`
+
+#### Scenario: Người dùng bị tắt khi đang mở web
+- **WHEN** admin tắt một người dùng đang có kết nối socket
+- **THEN** trong vòng 60 giây server ngắt kết nối đó và nó không nhận thêm sự kiện `changed`
 
 ### Requirement: Sự kiện changed
 Hệ thống SHALL phát sự kiện `changed` tới mọi client đang kết nối với payload `{ topic, date }`, trong đó `topic` thuộc `orders`, `debts`, `dispatch`, `catalog`, `config` và `date` là ngày bị ảnh hưởng (YYYY-MM-DD) hoặc `null`. Payload MUST NOT chứa dữ liệu nghiệp vụ.
@@ -30,7 +34,7 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 - `orders` (kèm ngày) khi tick soạn hàng, chốt sổ hoặc mở lại ngày;
 - `dispatch` + `orders` (kèm ngày) khi xếp ship hoặc kéo-thả; `dispatch` (kèm ngày) khi bỏ ghim hoặc "Chốt & gửi";
 - `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món;
-- `config` khi lưu/xoá tòa, lưu ca, lưu người ship, lưu tham số xếp ship, tạo/sửa khách; `config` kèm ngày khi đặt lịch nghỉ người ship; `config` + `orders` khi ghép khách;
+- `config` khi lưu/xoá tòa, lưu ca, lưu người ship, lưu tham số xếp ship, tạo/sửa người dùng, tạo/sửa khách; `config` kèm ngày khi đặt lịch nghỉ người ship; `config` + `orders` khi ghép khách;
 - `orders`, `catalog`, `debts` (và `config` nếu có tạo tòa mới) khi nhập dữ liệu Google Sheet.
 
 #### Scenario: Sửa đơn sang ngày khác
@@ -43,10 +47,10 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 
 #### Scenario: Lưu người dùng
 - **WHEN** admin lưu người dùng qua `POST /api/config/users`
-- **THEN** không có sự kiện `changed` nào được phát
+- **THEN** server phát `changed` với `topic` `config` và `date` `null`
 
 ### Requirement: Web làm mới dữ liệu khi nhận sự kiện
-Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product; `config` → config, customers, dispatch. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
+Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product; `config` → config, customers, dispatch, users. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
 
 #### Scenario: Máy khác tạo đơn
 - **WHEN** máy A tạo đơn và máy B đang mở Sổ đơn
@@ -55,3 +59,7 @@ Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy v
 #### Scenario: Mất mạng rồi có lại
 - **WHEN** socket kết nối lại sau khi mất mạng
 - **THEN** web tải lại toàn bộ dữ liệu đang hiển thị
+
+#### Scenario: Máy khác thêm người dùng
+- **WHEN** admin ở máy A thêm người dùng và máy B đang mở màn Cài đặt
+- **THEN** máy B tải lại danh sách người dùng

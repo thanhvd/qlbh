@@ -73,7 +73,7 @@ const TOPIC_KEYS: Record<string, string[]> = {
   debts: ['debts', 'orders', 'summary', 'reports', 'mine'],
   dispatch: ['dispatch', 'mine', 'orders'],
   catalog: ['products', 'product'],
-  config: ['config', 'customers', 'dispatch'],
+  config: ['config', 'customers', 'dispatch', 'users'],
 };
 
 export function invalidateTopic(qc: QueryClient, topic: string) {
