@@ -51,7 +51,7 @@ Menu "Nhập từ Google Sheet" (admin): chọn CSV của BẢNG GIÁ, SỔ ĐƠ
 - **Kiểu dữ liệu API**: dùng chung qua `packages/shared/src/api.ts` thay vì sinh client từ OpenAPI — cùng mục đích (web và API khớp kiểu), ít bước build hơn. Swagger vẫn có ở `/api/docs`.
 - **Báo cáo** tính trong bộ nhớ trên các đơn của kỳ (< 2.000 đơn/tháng), không viết SQL riêng.
 - **Xếp ship**: mỗi ngày 1 phương án (có số phiên bản). "Xếp lại" đưa về nháp, phải "Chốt & gửi" lại; kéo-thả giữ trạng thái để người ship thấy ngay. Đơn sửa tay được ghim (📌). Tỉ lệ "giữ nguyên kết quả tự động" hiện trên màn hình.
-- **Xếp ship khớp công thức XẾP SHIP (ô A16)**: thứ tự giao tòa ít phút → mã tòa → ca → phòng; người ship xét theo ca *của từng đơn*; đơn chưa có ca chỉ giao cho người không giới hạn giờ (Thành); không ai nhận được → người ưu tiên số 1.
+- **Xếp ship khớp công thức XẾP SHIP (ô A16)**: thứ tự giao tòa ít phút → mã tòa → ca → phòng (theo số nguyên đầu tiên trong tên phòng, bằng nhau thì theo thứ tự tạo đơn — giống sheet); đã kiểm với 41/42 ngày thật (`packages/shared/src/fixtures/xep-ship/`); người ship xét theo ca *của từng đơn*; đơn chưa có ca chỉ giao cho người không giới hạn giờ (Thành); không ai nhận được → người ưu tiên số 1.
 - **Nhân viên nhập đơn** sửa trạng thái giao/thu ở mọi ngày (thu nợ là việc của ngày sau), nhưng chỉ tạo/sửa nội dung đơn hôm nay + ngày mai và ngày chưa chốt sổ.
 - **Đăng nhập**: chỉ SĐT + PIN (không Google) theo yêu cầu "không phụ thuộc dịch vụ ngoài". Sai 5 lần khoá 15 phút.
 - **PWA**: có manifest (cài ra màn hình chính được); chưa có service worker/offline (giai đoạn 2). Mất mạng: báo rõ, form giữ nguyên dữ liệu.

@@ -1,31 +1,33 @@
 # So sánh doc yêu cầu với code hiện tại
 
-Đối chiếu ngày 18/12/2026 giữa [doc yêu cầu "Yêu cầu web app quản lý đơn hàng – Đơn Phượng Tiểu Nhị"](https://claude.ai/artifact/PCoGbEfXjqVPR3ysxPbiCr) và code trên `main` (commit `926aa5b`). Mỗi yêu cầu được kiểm tra trực tiếp trong code; cột Spec trỏ tới `openspec/specs/<capability>/spec.md`, số `#N` là issue trong [docs/known-issues.md](known-issues.md).
+Đối chiếu ban đầu ngày 18/12/2026, cập nhật sau khi làm xong #31–#39, giữa [doc yêu cầu "Yêu cầu web app quản lý đơn hàng – Đơn Phượng Tiểu Nhị"](https://claude.ai/artifact/PCoGbEfXjqVPR3ysxPbiCr) và code trên `main` (commit `e0499b5`). Mỗi yêu cầu được kiểm tra trực tiếp trong code; cột Spec trỏ tới `openspec/specs/<capability>/spec.md`, số `#N` là issue trong [docs/known-issues.md](known-issues.md).
 
-170/240 yêu cầu (71%) đã làm đúng như doc. Khoảng trống lớn nhất là mã đơn `PTN-YYMMDD-NNNN` và bill giao hàng có QR, cả hai chưa có trong code.
+Sau đợt làm ngày 18/12/2026 (issue #31–#39 và các bug), 210/239 yêu cầu (88%) đã làm đúng như doc. Còn 3 dòng Chưa làm, đều là việc vận hành/nghiệm thu theo dõi ở #40; các dòng Khác là lựa chọn kỹ thuật đã chốt.
 
 ## Tóm tắt theo mục
 
 | § | Mục | Đúng | Khác | Một phần | Chưa làm | Ngoài MVP | Tổng |
 |---|---|---:|---:|---:|---:|---:|---:|
 | 1 | Tổng quan | 4 |  | 1 |  |  | 5 |
-| 2 | Người dùng và phân quyền | 7 | 2 | 1 |  |  | 10 |
-| 3 | Phạm vi | 9 |  |  | 1 | 7 | 17 |
-| 4 | Mô hình dữ liệu | 16 | 1 | 1 | 3 |  | 21 |
-| 5 | Danh mục món và bảng giá | 11 | 1 |  | 1 |  | 13 |
-| 6 | Nhập và quản lý đơn, thu nợ | 26 |  | 2 | 5 |  | 33 |
-| 7 | Soạn hàng | 9 | 1 | 1 |  |  | 11 |
-| 8 | Xếp ship, in bill, QR | 19 | 5 | 5 | 8 | 1 | 38 |
-| 9 | Báo cáo | 16 |  | 1 |  |  | 17 |
-| 10 | Chuyển dữ liệu từ Google Sheet | 20 |  | 1 |  |  | 21 |
-| 11 | Yêu cầu phi chức năng | 12 | 1 | 5 |  | 1 | 19 |
-| 12 | Đề xuất kỹ thuật, triển khai | 10 | 5 | 4 | 3 |  | 22 |
-| 13 | Câu hỏi mở | 11 |  |  | 1 | 1 | 13 |
-| | **Tổng** | **170** | **16** | **22** | **22** | **10** | **240** |
+| 2 | Người dùng và phân quyền | 8 | 2 |  |  |  | 10 |
+| 3 | Phạm vi | 10 |  |  |  | 7 | 17 |
+| 4 | Mô hình dữ liệu | 20 | 1 |  |  |  | 21 |
+| 5 | Danh mục món và bảng giá | 13 |  |  |  |  | 13 |
+| 6 | Nhập và quản lý đơn, thu nợ | 33 |  |  |  |  | 33 |
+| 7 | Soạn hàng | 11 |  |  |  |  | 11 |
+| 8 | Xếp ship, in bill, QR | 34 | 2 |  | 1 | 1 | 38 |
+| 9 | Báo cáo | 17 |  |  |  |  | 17 |
+| 10 | Chuyển dữ liệu từ Google Sheet | 20 |  |  |  |  | 20 |
+| 11 | Yêu cầu phi chức năng | 16 | 1 | 1 |  | 1 | 19 |
+| 12 | Đề xuất kỹ thuật, triển khai | 12 | 5 | 3 | 2 |  | 22 |
+| 13 | Câu hỏi mở | 12 |  |  |  | 1 | 13 |
+| | **Tổng** | **210** | **11** | **5** | **3** | **10** | **239** |
 
 Trạng thái: **Đúng** = làm như doc · **Khác** = làm nhưng khác doc · **Một phần** = còn thiếu một phần · **Chưa làm** = không có trong code · **Ngoài MVP** = doc xếp vào Giai đoạn 2 hoặc ngoài phạm vi.
 
-## Khoảng trống cần quyết định hoặc làm tiếp
+## Khoảng trống ban đầu (đã xử lý)
+
+Cả 6 khoảng trống dưới đây đã được xử lý bằng issue #31–#39 và các bản sửa lỗi; bảng giữ lại để tra cứu.
 
 | # | Khoảng trống | Mục doc | Ghi chú |
 |---|---|---|---|
@@ -76,7 +78,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 2 | Nhập đơn: tạo/sửa đơn hôm nay + ngày mai, xem soạn hàng, đánh dấu đã thu | Khác | `orders`, `prep`, `debts` | Đúng phần tạo/sửa; khác: entry đổi trạng thái giao/thu mọi ngày (đã chốt trong README) |
 | 2 | Nhập đơn không xem giá vốn/lãi, không sửa bảng giá, không sửa đơn đã khoá | Đúng | `auth`, `catalog`, `orders` | `HideProfitInterceptor` xoá khoá profit/cost; giá `@Roles('admin')`; ngày chốt sổ chỉ admin sửa |
 | 2 | Người ship: xem tuyến của mình theo ngày, gọi/nhắn khách, đánh dấu Đã giao/Đã thu | Đúng | `dispatch`, `orders` | `/dispatch/:date/mine` (chỉ sau "Chốt & gửi"), nút tel:/sms: ở `MyRoute.tsx`; nút bấm hoặc vuốt thẻ |
-| 2 | Người ship không xem đơn người khác, không xem lãi | Một phần | `auth`, `dispatch` | Tuyến lọc theo shipperId, lãi bị ẩn; nhưng ship đọc được GET /products, /config, /config/closed-days (#15), socket nhận mọi sự kiện (#16) |
+| 2 | Người ship không xem đơn người khác, không xem lãi | Đúng | `auth`, `dispatch` | Tuyến lọc theo shipperId, lãi bị ẩn; #15 đóng theo doc §2; socket kiểm lại phiên mỗi phút (#16) |
 | 2 | Một người nhiều vai trò | Đúng | `auth` | `User.roles String[]`; seed Thành = admin + shipper |
 | 2 | Đăng nhập SĐT + PIN 4–6 số hoặc Google; phiên 30 ngày | Khác | `auth` | Chỉ SĐT + PIN, không Google (đã chốt trong README); cookie httpOnly 30 ngày |
 | 2 | Ngày chốt sổ chỉ admin sửa; mọi thay đổi sau chốt ghi lịch sử | Đúng | `config`, `orders`, `audit` | `ClosedDay` + `assertCanEdit`; audit ghi mọi tạo/sửa/trạng thái/xoá đơn (một số ghi ngoài transaction — README) |
@@ -95,7 +97,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 3 | Màn Thu nợ: đơn còn nợ, đếm lần nhắc, tick đã thu thì biến khỏi danh sách | Đúng | `debts` | `Debts.tsx`; lỗi #3 (thu lô không transaction), #4 (nhắc tính cả đơn đã thu) |
 | 3 | Báo cáo doanh thu & lãi theo ngày/tháng/món/khách; công nợ theo khách | Đúng | `reports` | Tính trong bộ nhớ (đã chốt trong README); #29 |
 | 3 | Nhập dữ liệu từ SỔ ĐƠN, BẢNG GIÁ, THU NỢ | Đúng | `import` | CSV → đọc thử → nhập → đối chiếu; lỗi #1, #2, #6–#10 |
-| 3 | Mã đơn tự cấp, in bill A4 theo lịch ship có QR chuyển khoản điền sẵn | Chưa làm | `prep` | Không có mã đơn PTN, không bill/QR; chỉ có "In A4" danh sách và "In nhãn túi" in trình duyệt |
+| 3 | Mã đơn tự cấp, in bill A4 theo lịch ship có QR chuyển khoản điền sẵn | Đúng | `prep` | Mã đơn (#31), bill A4 PDF (#32), QR chuyển khoản điền sẵn (#33) |
 | 3 | GĐ2: khách tự đặt qua link, chủ shop duyệt | Ngoài MVP | — | Không có |
 | 3 | GĐ2: thực đơn theo ngày, số suất tối đa, chốt đơn trước giờ X | Ngoài MVP | — | Không có |
 | 3 | GĐ2: gửi tin Zalo xác nhận/nhắc nợ kèm VietQR | Ngoài MVP | `debts` | Có nút sao chép "Tin đòi tiền" (đối soát tay), không Zalo OA, không VietQR |
@@ -115,14 +117,14 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 4 | Một khách có nhiều địa chỉ | Đúng | `customers`, `orders` | Địa chỉ mặc định + danh sách địa chỉ phụ; form đơn có nút chọn địa chỉ; tìm khách khớp mọi địa chỉ |
 | 4 | locations: mã, tên, phút/đơn, Xa/Gần, thứ tự | Đúng | `config` | `Location` |
 | 4 | delivery_slots: mã, giờ thật, buổi sáng/tối, đang dùng; hiển thị "6h30" | Đúng | `config` | `DeliverySlot.minutes` là khoá (không có mã riêng); `slotLabel` |
-| 4 | orders: mã đơn PTN-YYMMDD-NNNN duy nhất, không đổi | Chưa làm | `orders` | `Order` chỉ có `id` tự tăng, không có mã đơn |
+| 4 | orders: mã đơn PTN-YYMMDD-NNNN duy nhất, không đổi | Đúng | `orders` | `Order.code` duy nhất, cấp theo ngày giao (#31) |
 | 4 | orders: ngày, ca nullable, khách, tòa/phòng sao chép, ghi chú, ±, trạng thái giao/thu, hình thức, người tạo | Đúng | `orders` | Thêm adjustmentReason, pickup, version, deletedAt, importKey |
 | 4 | order_items: SL thập phân, đơn giá, lãi/ĐVT snapshot, thành tiền, lãi | Đúng | `orders` | `qty Decimal(10,3)` |
-| 4 | shippers: user, tên, nhãn viết tắt in bill (T, P, L), ưu tiên, nhận trước/từ giờ, hoạt động | Một phần | `config` | Thiếu nhãn viết tắt; nhãn tuyến dùng tên đầy đủ "Thành (1.2)"; thêm `color` |
+| 4 | shippers: user, tên, nhãn viết tắt in bill (T, P, L), ưu tiên, nhận trước/từ giờ, hoạt động | Đúng | `config` | `Shipper.shortLabel`, mặc định chữ cái đầu (#32) |
 | 4 | shipper_availability: nghỉ cả ngày / khung giờ riêng theo ngày | Đúng | `config` | `ShipperAvailability` |
 | 4 | dispatch_plans/stops: ngày, phiên bản, nháp/chốt; stop: đơn, ship, lượt, thứ tự, phút, lũy kế, cờ sửa tay | Đúng | `dispatch` | Một phương án mỗi ngày (`date @unique`), thêm pinnedSeq, autoShipperId |
 | 4 | settings: 7 tham số xếp ship | Đúng | `config`, `dispatch` | `Setting key=dispatch`, mặc định 15/5/2/5/20/2/50 |
-| 4 | settings: tài khoản nhận tiền (BIN, số TK, chủ TK), tên shop in bill | Chưa làm | `config` | Không có trường/khoá setting nào cho ngân hàng hay tên shop |
+| 4 | settings: tài khoản nhận tiền (BIN, số TK, chủ TK), tên shop in bill | Đúng | `config` | Cấu hình → Tài khoản nhận chuyển khoản (#33), Tên shop (#32) |
 | 4 | audit_log: thời điểm, user, bảng, id, trước, sau | Đúng | `audit` | `AuditLog` (+ action); không có màn hình xem (#27) |
 | 4 | Thành tiền = Σ(SL×giá)+±; lãi = Σ(SL×lãi)+± | Đúng | `orders` | `orderTotals` |
 | 4 | Không xoá cứng món/khách đã có đơn, chỉ ẩn | Đúng | `catalog`, `customers` | `active`/`archived`; ghép món/khách thì xoá mềm (`deletedAt`) bản bị ghép sau khi chuyển đơn |
@@ -166,10 +168,10 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 6.2 | Vuốt để đánh dấu đã giao/đã thu | Đúng | `orders` | `OrderCard` (Sổ đơn, Tuyến của tôi): vuốt phải = Đã giao, trái = Đã thu TM, có Hoàn tác; nút bấm giữ nguyên |
 | 6.2 | Sửa, nhân bản sang ngày khác, huỷ (giữ lại, không tính doanh thu) | Đúng | `orders` | Menu thẻ đơn; nhân bản không chép điều chỉnh ±; admin còn xoá mềm được |
 | 6.2 | Thanh tổng: số đơn, doanh thu, số đơn chưa giao, tiền chưa thu | Đúng | `orders` | `GET /orders/summary`, bỏ đơn huỷ; admin thấy thêm lãi |
-| 6.3 | Mã đơn PTN-YYMMDD-NNNN tự cấp, đếm lại mỗi ngày giao | Chưa làm | — | `Order` trong schema chỉ có `id` tự tăng; không có trường mã đơn ở API hay web |
-| 6.3 | Mã cố định, đơn huỷ giữ mã, không dùng lại | Chưa làm | — | Không có mã đơn; giao diện chỉ hiện `#id` khi sửa đơn |
-| 6.3 | Mã hiện ở Sổ đơn, Soạn hàng, Xếp ship, Thu nợ, bill, nội dung CK; tìm theo mã | Chưa làm | — | Ô tìm chỉ khớp tên/tòa/phòng |
-| 6.3 | Chuyển dữ liệu cũ lấy mã ở cột R "Mã đơn" của SỔ ĐƠN | Chưa làm | `import` | Import không đọc cột "Mã đơn"; khoá chống trùng là `importKey` |
+| 6.3 | Mã đơn PTN-YYMMDD-NNNN tự cấp, đếm lại mỗi ngày giao | Đúng | — | `nextOrderCode` + bảng `OrderCodeCounter` (#31) |
+| 6.3 | Mã cố định, đơn huỷ giữ mã, không dùng lại | Đúng | — | Sửa/đổi ngày/huỷ giữ mã; không cấp lại (#31) |
+| 6.3 | Mã hiện ở Sổ đơn, Soạn hàng, Xếp ship, Thu nợ, bill, nội dung CK; tìm theo mã | Đúng | — | Hiện ở Sổ đơn, Soạn hàng, Xếp ship, Thu nợ, bill, nội dung CK; tìm theo mã ở Sổ đơn và Thu nợ (#31–#33) |
+| 6.3 | Chuyển dữ liệu cũ lấy mã ở cột R "Mã đơn" của SỔ ĐƠN | Đúng | `import` | Import đọc cột R "Mã đơn" (#31) |
 | 6.4 | Thu nợ: mỗi dòng một đơn với ngày, khách, tòa, phòng, món, tiền, số ngày nợ, lần nhắc, ngày nhắc, ghi chú | Đúng | `debts` | Debts.tsx chế độ "Theo đơn"; ghi chú nợ sửa bằng `prompt()` |
 | 6.4 | Mặc định chỉ đơn Còn nợ; lọc xem thêm Đã thu / Chưa giao | Đúng | `debts` | Hai chip bật/tắt "Đã thu", "Chưa giao" (`GET /debts?include=paid,notDelivered`); Đã thu gồm cả đơn thu khi giao |
 | 6.4 | Thanh tóm tắt: tổng nợ, số đơn và số khách nợ, số đơn đã nhắc, nhắc ≥ 3 lần | Đúng | `debts` | `GET /debts/summary` |
@@ -195,9 +197,9 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 7 ① | Cột theo từng ca thực tế có đơn + "Chưa xếp ca" | Đúng | `prep` | Khoá `bySlot` theo phút ca, `none` cho đơn chưa có ca, cột cuối |
 | 7 ① | Tuỳ chọn gộp cột theo lượt ship (15 phút) | Đúng | `prep` | Công tắc "Gộp theo lượt ship", dùng `mergeWindow` từ cấu hình; `tripsOf` trong Prep.tsx |
 | 7 ① | Checklist "Đã soạn" từng món | Đúng | `prep` | `POST /prep/:date/check`, lưu theo (ngày, món), món đã soạn hiện mờ và gạch ngang |
-| 7 ② | Nhóm theo lượt ship → người ship → thứ tự giao, nhãn "Thành (1.2)" | Một phần | `prep` | "Lượt N" tính theo lượt cả ngày, người ship sắp theo id, nhãn rút gọn còn "(1.2)" (#28) |
+| 7 ② | Nhóm theo lượt ship → người ship → thứ tự giao, nhãn "Thành (1.2)" | Đúng | `prep` | Lượt → người ship theo ưu tiên → thứ tự, nhãn "Thành (1.2)" (#32, #28) |
 | 7 ② | Mỗi dòng: ca, tòa, phòng, khách, món×SL, tiền, ghi chú, đã thu/chưa | Đúng | `prep` | Hiện "Đã thu" hoặc "Thu tiền" |
-| 7 ② | Bấm in bill giao hàng theo mẫu mục 8, 10 bill/A4 | Khác | `prep` | Chỉ có "In nhãn túi": 10 nhãn/A4 do trình duyệt in, không theo mẫu bill (không QR, không mã đơn, không chân bill) |
+| 7 ② | Bấm in bill giao hàng theo mẫu mục 8, 10 bill/A4 | Đúng | `prep` | Nút "In bill" / "In bill mới/đã sửa" ở Soạn hàng (#32) |
 | 7 ③ | Tóm tắt: số đơn, doanh thu, lãi (chỉ admin), đơn theo tòa, chưa xếp ca | Đúng | `prep` | Lãi bị ẩn với người không phải admin nhờ `hide-profit.interceptor.ts` |
 | 7 | Số liệu tự cập nhật khi đơn mới/sửa, không cần tải lại | Đúng | `prep` | Socket nhận sự kiện `orders` thì làm mới query `prep`/`dispatch` (`apps/web/src/api.ts`) |
 | 7 | Thanh chọn ngày, mặc định hôm nay, sau 20h chuyển ngày mai | Đúng | — | `useDay` trong `api.ts`; giờ 20h lấy theo đồng hồ trình duyệt |
@@ -226,23 +228,23 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 8 sửa tay | Kéo-thả giữa người ship / đổi thứ tự; đơn sửa tay được ghim | Đúng | `dispatch` | `POST /dispatch/:date/move`, menu ↑/↓ và "Bỏ ghim"; nút ↓ không bị khoá ở vị trí cuối (#21); ghim bỏ qua ngày nghỉ (#20) |
 | 8 sửa tay | Nút "Xếp lại" và "Chốt & gửi" đẩy tuyến tới người ship | Đúng | `dispatch` | Người ship chỉ thấy tuyến sau khi chốt (`/mine`); lỗi liên quan #17, #19 |
 | 8 sửa tay | Ghi kết quả tự động và kết quả cuối để đo tỉ lệ trùng | Đúng | `dispatch` | Mỗi điểm giao lưu `autoShipperId` + `autoLabel`; bảng `DispatchSnapshot` lưu bản chụp mỗi phiên bản và lúc chốt (`GET /dispatch/:date/history`); `GET /dispatch/match-stats` đếm trùng người ship/nhãn theo ngày (chưa có màn hình) |
-| 8 kiểm thử | Ngày 20/11 khớp 16/16 với cột I, My My → Thành (5.1) | Khác | `dispatch` | Test `dispatch-20-11.test.ts` khớp 23/23 trên dữ liệu đã chuẩn hoá, không có My My (đã chốt trong README) |
+| 8 kiểm thử | Ngày 20/11 khớp 16/16 với cột I, My My → Thành (5.1) | Khác | `dispatch` | Dữ liệu 20/11 đã chuẩn hoá (23 điểm giao); test thật 41/42 ngày khớp công thức XẾP SHIP với cấu hình hiện tại (#39), 04/12 lỗi công thức sheet |
 | 8 kiểm thử | Giống hệt công thức XẾP SHIP với mọi ngày đã có dữ liệu | Đúng | `dispatch` | `dispatch-real-days.test.ts` khớp 41/41 ngày (21/10 → 11/12, đọc từ bản sao sheet); 04/12 bỏ vì chính công thức sheet không xếp ngày 1 đơn (`fixtures/xep-ship/README.md`) |
-| 8 bill | Khổ A4 dọc, 10 bill/trang (2×5), viền nét đứt; ô dư in bill trống | Một phần | `prep` | "In nhãn túi" có lưới 2 cột, viền đứt, hàng cao 54mm; không in bill trống vào ô dư |
-| 8 bill | Sắp theo người ship rồi lượt.đơn để chia cho từng người | Khác | `prep` | Nhãn in theo thứ tự danh sách giao: lượt cả ngày → id người ship → thứ tự |
+| 8 bill | Khổ A4 dọc, 10 bill/trang (2×5), viền nét đứt; ô dư in bill trống | Đúng | `prep` | PDF A4 2×5, viền đứt, ô dư in bill trống (#32) |
+| 8 bill | Sắp theo người ship rồi lượt.đơn để chia cho từng người | Đúng | `prep` | Người ship theo ưu tiên → lượt.đơn (#32) |
 | 8 bill | Không nền đặc, chữ đen nền trắng, font đủ dấu | Đúng | `prep` | Nhãn nền trắng, viền đứt |
-| 8 bill | Đầu bill: "Ca 6h15" bên trái, nhãn viết tắt T1.1 bên phải | Khác | `prep` | Nhãn đặt tòa/phòng bên trái và nhãn đầy đủ "Thành (1.1)" bên phải, ca ở dòng cuối; chưa có nhãn viết tắt |
-| 8 bill | Dòng 2: "FB Shop: …" và mã đơn PTN-yymmdd-nnnn | Chưa làm | — | Không có mã đơn trong schema/code, không có tên shop trong cài đặt |
-| 8 bill | Thân: từng món một dòng, FB khách, Căn–Tòa, số tiền to, ghi chú giữ xuống dòng | Một phần | `prep` | Nhãn có tên khách, tòa/phòng, món gộp một dòng, tiền, ghi chú; khác định dạng mẫu |
-| 8 bill | QR thanh toán + "TPBank: …", tên chủ TK; chân bill hai câu cảm ơn | Chưa làm | — | Không có QR, thông tin ngân hàng hay chân bill |
-| 8 bill | Bill trống: khung + dòng chấm, QR tĩnh không số tiền | Chưa làm | — | — |
-| 8 bill | Nhãn viết tắt riêng trong bảng người ship khi trùng chữ cái đầu | Chưa làm | — | Model `Shipper` không có trường nhãn viết tắt (`apps/api/prisma/schema.prisma`) |
-| 8 bill | In lại cả ngày hoặc chỉ đơn mới/đã sửa từ lần in trước | Một phần | `prep` | Chỉ in được cả ngày; không lưu lần in |
-| 8 bill | PDF tạo trên server, không gọi dịch vụ ngoài | Khác | `prep` | Không có PDF; in bằng `window.print()` ở trình duyệt (không dùng dịch vụ ngoài) |
-| 8 QR | VietQR EMVCo tạo trong app; BIN/số TK/tên lấy từ cài đặt | Chưa làm | — | Không có thư viện QR hay cài đặt tài khoản ngân hàng; README xếp VietQR vào Giai đoạn 2, trái với doc đã chốt vào MVP |
-| 8 QR | QR động (tag 54 số tiền, tag 62/08 nội dung = mã đơn+khách+phòng+tòa, ≤50 ký tự) | Chưa làm | — | Phụ thuộc mã đơn (cũng chưa có) |
-| 8 QR | Kiểm thử quét QR trên bản in với app ngân hàng thật | Chưa làm | — | — |
-| 8 QR | Đối soát sao kê tay theo mã đơn ở MVP | Chưa làm | — | Không có mã đơn nên không tìm theo mã được |
+| 8 bill | Đầu bill: "Ca 6h15" bên trái, nhãn viết tắt T1.1 bên phải | Đúng | `prep` | Ca bên trái, nhãn viết tắt T1.1 bên phải (#32) |
+| 8 bill | Dòng 2: "FB Shop: …" và mã đơn PTN-yymmdd-nnnn | Đúng | — | Tên shop từ Cấu hình + mã đơn (#32) |
+| 8 bill | Thân: từng món một dòng, FB khách, Căn–Tòa, số tiền to, ghi chú giữ xuống dòng | Đúng | `prep` | Món từng dòng, FB đặt, Căn/Tòa, số tiền to, ghi chú (#32) |
+| 8 bill | QR thanh toán + "TPBank: …", tên chủ TK; chân bill hai câu cảm ơn | Đúng | — | QR động + "TPBank: …" + chủ TK + chân bill (#33) |
+| 8 bill | Bill trống: khung + dòng chấm, QR tĩnh không số tiền | Đúng | — | Bill trống có QR tĩnh không số tiền (#32, #33) |
+| 8 bill | Nhãn viết tắt riêng trong bảng người ship khi trùng chữ cái đầu | Đúng | — | Admin đặt nhãn riêng; trùng nhãn giữa người đang hoạt động báo 400 (#32) |
+| 8 bill | In lại cả ngày hoặc chỉ đơn mới/đã sửa từ lần in trước | Đúng | `prep` | Bảng `BillPrint` lưu hash lần in (#32) |
+| 8 bill | PDF tạo trên server, không gọi dịch vụ ngoài | Đúng | `prep` | pdfkit + font Roboto đóng gói, không dịch vụ ngoài (#32) |
+| 8 QR | VietQR EMVCo tạo trong app; BIN/số TK/tên lấy từ cài đặt | Đúng | — | Payload + CRC tự viết, `qrcode` chỉ vẽ ma trận (#33) |
+| 8 QR | QR động (tag 54 số tiền, tag 62/08 nội dung = mã đơn+khách+phòng+tòa, ≤50 ký tự) | Đúng | — | Tag 54 tổng tiền, 62/08 mã đơn+khách+phòng+tòa ≤ 50 ký tự (#33) |
+| 8 QR | Kiểm thử quét QR trên bản in với app ngân hàng thật | Chưa làm | — | Việc tay, theo dõi ở #40; đã giải mã lại 20/20 QR trong PDF mẫu |
+| 8 QR | Đối soát sao kê tay theo mã đơn ở MVP | Đúng | — | Tìm theo mã đơn ở Thu nợ, thu chọn Chuyển khoản (#31, #33) |
 | 8 QR | Tự khớp sao kê | Ngoài MVP | — | Doc để giai đoạn sau |
 
 ## §9. Báo cáo
@@ -331,14 +333,14 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 12 | WebSocket gateway phát order.changed, debt.changed, dispatch.changed theo ngày | Khác | `realtime` | Một sự kiện `changed` với `{topic, date}` (topic orders/debts/dispatch/catalog/config), gửi mọi client (#16) |
 | 12 | Thuật toán xếp ship hàm thuần trong shared; API gọi khi Xếp lại; web gọi xem trước khi kéo-thả | Khác | `dispatch` | API dùng hàm shared; web không chạy thuật toán, kéo-thả gọi API `/move` tính lại trên server |
 | 12 | ExcelJS trong API | Đúng | `reports` | `reports.controller.ts` |
-| 12 | Bill PDF A4 tạo trên server, QR VietQR trong app | Chưa làm | — | Không có PDF/QR; chỉ in trình duyệt (`window.print`) |
+| 12 | Bill PDF A4 tạo trên server, QR VietQR trong app | Đúng | — | Bill PDF server (#32), VietQR trong app (#33) |
 | 12 | @nestjs/schedule: cập nhật số ngày nợ, dọn phiên hết hạn | Khác | — | Chỉ cron dọn phiên 3h; số ngày nợ tính lúc đọc |
-| 12 | Jest (API, shared), Vitest + Testing Library (web), Playwright luồng chính | Một phần | — | API Jest (chỉ import), shared dùng Vitest; web không test; chưa Playwright (README) |
+| 12 | Jest (API, shared), Vitest + Testing Library (web), Playwright luồng chính | Một phần | — | API Jest + shared Vitest (155 test, gồm 41 ngày thật); web chưa có test, chưa Playwright |
 | 12 | Docker Compose: caddy, api, postgres, backup cron, uptime-kuma | Đúng | — | `infra/docker-compose.yml` |
 | 12 | Caddy tự cấp Let's Encrypt, nén gzip/brotli | Khác | — | `encode zstd gzip`, không brotli; thêm HSTS và header bảo mật |
 | 12 | deploy.sh qua SSH: pull, build trên VPS, migrate, restart, giữ 2 image để quay lại | Đúng | — | `infra/deploy.sh` (+ rollback); migration chạy khi api khởi động |
 | 12 | Việc một lần trên VPS: thuê, DNS, làm cứng, Docker, .env, up, sao lưu, Uptime Kuma | Đúng | — | Hướng dẫn đủ trong `infra/server-setup.md` (thao tác tay, không kiểm chứng được) |
-| 12 | Lộ trình GĐ 0–4 (nền tảng, đơn/soạn/thu nợ, xếp ship, báo cáo/nhập) | Một phần | — | Đã có gần đủ, thiếu mã đơn và bill có QR của GĐ 2 |
+| 12 | Lộ trình GĐ 0–4 (nền tảng, đơn/soạn/thu nợ, xếp ship, báo cáo/nhập) | Đúng | — | Đủ GĐ 0–4, gồm mã đơn và bill có QR (#31–#33) |
 | 12 | Lộ trình GĐ 5: chạy song song 1 tuần, thử khôi phục, khoá sheet | Chưa làm | — | Việc vận hành, không thấy dấu vết trong repo |
 | 12 | Nghiệm thu: dùng 7 ngày liên tục không mở Google Sheet | Chưa làm | — | Việc vận hành, chưa có bằng chứng |
 | 12 | Nghiệm thu: doanh thu, lãi từng ngày khớp 100% dữ liệu chuyển | Đúng | `import` | README: khớp 0đ cả 32 ngày; bảng đối chiếu có thể báo lệch giả (#9) |
@@ -355,7 +357,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 13 | Q5: danh sách ca tối; Thành, Phượng nhận mọi ca tối | Đúng | `config` | `DeliverySlot.evening`; seed Thành không giới hạn, Phượng từ 6h30 |
 | 13 | Q6: cho phép ghi đè tham số xếp ship theo ngày | Đúng | `dispatch` | `overrides` khi "Xếp lại", lưu trong `DispatchPlan.settings`; #18 |
 | 13 | Q7: chỉ thống kê số đơn/lượt của người ship ở MVP | Đúng | `reports` | Báo cáo theo người ship; số liệu có thể cũ (#29) |
-| 13 | Q8: TPBank 00120987001, QR động theo đơn in trên bill ở MVP | Chưa làm | — | Không có tài khoản, QR hay bill; README xếp VietQR vào GĐ2, ngược với "đã chốt MVP" |
+| 13 | Q8: TPBank 00120987001, QR động theo đơn in trên bill ở MVP | Đúng | — | Seed tài khoản TPBank 970423 / 00120987001 / LAI THI PHUONG; QR động trên bill (#33); quét thật ở #40 |
 | 13 | Q9: khách đặt qua link ở GĐ2, chốt trước 21h | Ngoài MVP | — | Không có |
 | 13 | Q10: tự xây, tự vận hành trên VPS riêng | Đúng | — | `infra/` |
 | 13 | Q11: dùng tên hiện tại, màu trung tính | Đúng | — | Title "Đơn Phượng Tiểu Nhị", theme-color #37474f |
