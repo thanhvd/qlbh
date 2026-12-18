@@ -33,7 +33,7 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 - `debts` + `orders` (không ngày) khi tăng/giảm số lần nhắc nợ hoặc tạo tin đòi tiền;
 - `orders` (kèm ngày) khi tick soạn hàng, chốt sổ hoặc mở lại ngày;
 - `dispatch` + `orders` (kèm ngày) khi xếp ship hoặc kéo-thả; `dispatch` (kèm ngày) khi bỏ ghim hoặc "Chốt & gửi";
-- `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món;
+- `catalog` khi tạo/sửa món, thêm/xoá giá, ghép món, tạo/sửa/xoá nguyên liệu, thêm/xoá giá nguyên liệu, lưu/bỏ công thức; thêm `orders` khi thêm giá có áp lại cho đơn cũ hoặc ghép món;
 - `config` khi lưu/xoá tòa, lưu ca, lưu người ship, lưu tham số xếp ship, tạo/sửa người dùng, tạo/sửa khách; `config` kèm ngày khi đặt lịch nghỉ người ship; `config` + `orders` khi ghép khách;
 - `orders`, `catalog`, `debts` (và `config` nếu có tạo tòa mới) khi nhập dữ liệu Google Sheet.
 
@@ -49,8 +49,12 @@ Sau khi ghi thành công, hệ thống SHALL phát:
 - **WHEN** admin lưu người dùng qua `POST /api/config/users`
 - **THEN** server phát `changed` với `topic` `config` và `date` `null`
 
+#### Scenario: Lưu công thức
+- **WHEN** admin lưu công thức món "Chân gà sả tắc"
+- **THEN** server phát `changed` với `topic` `catalog` và `date` `null`
+
 ### Requirement: Web làm mới dữ liệu khi nhận sự kiện
-Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product; `config` → config, customers, dispatch, users. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
+Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy vấn TanStack Query theo chủ đề: `orders` → orders, summary, prep, debts, reports, dispatch, mine, order; `debts` → debts, orders, summary, reports, mine; `dispatch` → dispatch, mine, orders; `catalog` → products, product, ingredients, ingredient, recipe, prep; `config` → config, customers, dispatch, users. Chủ đề không biết MUST bị bỏ qua. Khi kết nối (hoặc kết nối lại) thành công, web SHALL làm mất hiệu lực mọi truy vấn.
 
 #### Scenario: Máy khác tạo đơn
 - **WHEN** máy A tạo đơn và máy B đang mở Sổ đơn
@@ -63,3 +67,7 @@ Khi nhận `changed`, web SHALL làm mất hiệu lực (invalidate) các truy v
 #### Scenario: Máy khác thêm người dùng
 - **WHEN** admin ở máy A thêm người dùng và máy B đang mở màn Cài đặt
 - **THEN** máy B tải lại danh sách người dùng
+
+#### Scenario: Máy khác đổi giá nguyên liệu
+- **WHEN** admin ở máy A thêm giá mới cho "Chân gà" và máy B đang mở phần Đi chợ ở màn Soạn hàng
+- **THEN** máy B tải lại danh sách đi chợ với tiền theo giá mới
