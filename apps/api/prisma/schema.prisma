@@ -49,37 +49,93 @@ model Product {
   prices        Price[]
   items         OrderItem[]
   prepChecks    PrepCheck[]
+  recipe        Recipe?
   /// Xoá mềm (món đã bị ghép); bản ghi giữ lại để tra lịch sử.
   deletedAt     DateTime?
 }
 
 model Price {
-  id            Int      @id @default(autoincrement())
+  id            Int       @id @default(autoincrement())
   productId     Int
-  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  tier          String   @default("retail") // retail | wholesale
-  effectiveFrom DateTime @db.Date
+  product       Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tier          String    @default("retail") // retail | wholesale
+  effectiveFrom DateTime  @db.Date
   price         Int
   profit        Int
   createdById   Int?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
   /// Xoá mềm; duy nhất (productId, tier, effectiveFrom) chỉ áp cho mức giá chưa xoá: chỉ mục một phần "Price_active_unique" viết tay trong migration.
   deletedAt     DateTime?
 }
 
+/// Nguyên liệu: thô (có giá theo ngày) hoặc bán thành phẩm (giá tính từ công thức của nó).
+model Ingredient {
+  id        Int               @id @default(autoincrement())
+  name      String
+  unit      String
+  kind      String            @default("raw") // raw | semi — không đổi sau khi tạo
+  note      String?
+  prices    IngredientPrice[]
+  recipe    Recipe?           @relation("SemiRecipe")
+  usedIn    RecipeLine[]
+  createdAt DateTime          @default(now())
+  /// Xoá mềm; tên duy nhất chỉ xét nguyên liệu chưa xoá (kiểm tra trong service).
+  deletedAt DateTime?
+}
+
+/// Giá vốn một đơn vị nguyên liệu thô, áp dụng từ ngày. Duy nhất (ingredientId, effectiveFrom) với mức chưa xoá: chỉ mục một phần viết tay trong migration.
+model IngredientPrice {
+  id            Int        @id @default(autoincrement())
+  ingredientId  Int
+  ingredient    Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  effectiveFrom DateTime   @db.Date
+  unitCost      Int
+  createdById   Int?
+  createdAt     DateTime   @default(now())
+  deletedAt     DateTime?
+}
+
+/// Công thức theo mẻ của đúng một món HOẶC một bán thành phẩm (CHECK viết tay trong migration).
+model Recipe {
+  id           Int          @id @default(autoincrement())
+  productId    Int?         @unique
+  product      Product?     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredientId Int?         @unique
+  ingredient   Ingredient?  @relation("SemiRecipe", fields: [ingredientId], references: [id], onDelete: Cascade)
+  /// 1 mẻ ra bao nhiêu (đơn vị của món / bán thành phẩm).
+  yieldQty     Decimal      @db.Decimal(10, 3)
+  prepNote     String?
+  processNote  String?
+  cookNote     String?
+  lines        RecipeLine[]
+  updatedAt    DateTime     @updatedAt
+}
+
+model RecipeLine {
+  id           Int        @id @default(autoincrement())
+  recipeId     Int
+  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredientId Int
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  qty          Decimal    @db.Decimal(10, 3)
+  sortOrder    Int        @default(0)
+
+  @@index([ingredientId])
+}
+
 model Customer {
-  id           Int      @id @default(autoincrement())
+  id           Int               @id @default(autoincrement())
   name         String
   aliases      String[]
   phone        String?
-  type         String   @default("resident") // resident | company | shop | other
+  type         String            @default("resident") // resident | company | shop | other
   locationCode String?
   room         String?
-  priceTier    String   @default("retail")
-  pickup       Boolean  @default(false) // tự đến lấy, không vào xếp ship
+  priceTier    String            @default("retail")
+  pickup       Boolean           @default(false) // tự đến lấy, không vào xếp ship
   note         String?
-  archived     Boolean  @default(false)
-  createdAt    DateTime @default(now())
+  archived     Boolean           @default(false)
+  createdAt    DateTime          @default(now())
   orders       Order[]
   addresses    CustomerAddress[]
   /// Xoá mềm (khách đã bị gộp); khác `archived` (lưu trữ, vẫn hiện ở ?all=1).

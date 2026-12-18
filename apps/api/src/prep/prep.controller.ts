@@ -1,11 +1,13 @@
 import { Body, Controller, Get, Module, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { PrepView } from '@qlbh/shared';
+import { PrepView, productKey, ShoppingView } from '@qlbh/shared';
 import { IsBoolean, IsInt } from 'class-validator';
 import { Roles } from '../common/auth';
 import { EventsGateway } from '../common/events.gateway';
 import { PrismaService, toDate } from '../common/prisma.service';
 import { ConfigModule, SettingsService } from '../config/config.controller';
+import { RecipesModule } from '../recipes/recipes.controller';
+import { RecipesService } from '../recipes/recipes.service';
 
 export class PrepCheckDto {
   @IsInt() productId: number;
@@ -20,6 +22,7 @@ export class PrepController {
     private prisma: PrismaService,
     private settings: SettingsService,
     private events: EventsGateway,
+    private recipes: RecipesService,
   ) {}
 
   /** Tổng theo món, theo từng ca thực tế có đơn, và tóm tắt ngày. */
@@ -81,6 +84,22 @@ export class PrepController {
     };
   }
 
+  /** Danh sách đi chợ: tổng món của ngày (cùng điều kiện với tổng theo món) bung xuống nguyên liệu thô. */
+  @Get(':date/shopping')
+  async shopping(@Param('date') date: string): Promise<ShoppingView> {
+    const sums = await this.prisma.orderItem.groupBy({
+      by: ['productId'],
+      where: { order: { date: toDate(date), deletedAt: null, deliveryStatus: { not: 'cancelled' } } },
+      _sum: { qty: true },
+    });
+    const products = await this.prisma.product.findMany({ where: { id: { in: sums.map((x) => x.productId) } } });
+    const demands = sums.map((x) => {
+      const p = products.find((y) => y.id === x.productId)!;
+      return { key: productKey(p.id), name: p.name, unit: p.unit, qty: Number(x._sum.qty ?? 0) };
+    });
+    return this.recipes.shopping(date, demands);
+  }
+
   @Post(':date/check')
   async check(@Param('date') date: string, @Body() dto: PrepCheckDto) {
     const key = { date: toDate(date), productId: dto.productId };
@@ -91,5 +110,5 @@ export class PrepController {
   }
 }
 
-@Module({ imports: [ConfigModule], controllers: [PrepController] })
+@Module({ imports: [ConfigModule, RecipesModule], controllers: [PrepController] })
 export class PrepModule {}

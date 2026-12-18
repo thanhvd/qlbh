@@ -34,7 +34,7 @@ import { DatePicker } from '@mui/x-date-pickers';
 import { BulkPriceInput, formatDate, formatVnd, matches, PriceTier, ProductDetail, ProductView, todayVN, validatePrice } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, errMsg, isAdmin, useMe } from '../api';
 import { useProducts } from '../data';
 import { useToast } from '../toast';
@@ -54,7 +54,40 @@ function priceBody(f: PriceForm) {
   return { tier: f.tier, effectiveFrom: f.effectiveFrom, price, ...(f.mode === 'profit' ? { profit: v } : { cost: v }) };
 }
 
-function PriceFields({ f, set }: { f: PriceForm; set: (f: PriceForm) => void }) {
+interface RecipeCost {
+  unitCost: number | null;
+  missingCost: string[];
+  hasRecipe: boolean;
+}
+
+/** Giá vốn một đơn vị theo công thức tại ngày (chỉ admin gọi được). */
+const useRecipeCost = (productId: number | undefined, date: string, enabled = true) =>
+  useQuery({
+    queryKey: ['product', productId, 'recipe-cost', date],
+    queryFn: () => api<RecipeCost>(`/products/${productId}/recipe-cost?date=${date}`),
+    enabled: enabled && productId != null,
+  });
+
+const missingText = (names: string[]) => `Chưa tính được giá vốn, thiếu giá: ${names.join(', ')}`;
+
+/** `productId` có thì ở chế độ "Giá vốn" điền sẵn giá vốn theo công thức tại ngày áp dụng (admin sửa được). */
+function PriceFields({ f, set, productId }: { f: PriceForm; set: (f: PriceForm) => void; productId?: number }) {
+  const { data: rc } = useRecipeCost(productId, f.effectiveFrom);
+  const suggest = rc?.unitCost ?? null;
+  // Giá trị đã tự điền gần nhất: đổi ngày áp dụng thì chỉ thay khi người dùng chưa sửa ô.
+  const lastSuggest = useRef('');
+  useEffect(() => {
+    if (f.mode === 'cost' && suggest != null && (f.value === '' || f.value === lastSuggest.current)) {
+      lastSuggest.current = String(suggest);
+      set({ ...f, value: lastSuggest.current });
+    }
+  }, [suggest]);
+  const setMode = (mode: PriceForm['mode']) => {
+    if (mode === 'cost' && suggest != null) {
+      lastSuggest.current = String(suggest);
+      set({ ...f, mode, value: lastSuggest.current });
+    } else set({ ...f, mode });
+  };
   const profit = f.mode === 'profit' ? Number(f.value) : Number(f.price) - Number(f.value);
   const check = f.price && f.value ? validatePrice(Number(f.price), profit) : null;
   return (
@@ -68,12 +101,17 @@ function PriceFields({ f, set }: { f: PriceForm; set: (f: PriceForm) => void }) 
       </Stack>
       <Stack direction="row" spacing={1}>
         <TextField label="Giá bán (đ)" type="number" value={f.price} onChange={(e) => set({ ...f, price: e.target.value })} />
-        <TextField select value={f.mode} onChange={(e) => set({ ...f, mode: e.target.value as PriceForm['mode'] })} sx={{ width: 110 }}>
+        <TextField select value={f.mode} onChange={(e) => setMode(e.target.value as PriceForm['mode'])} sx={{ width: 110 }}>
           <MenuItem value="profit">Lãi/ĐVT</MenuItem>
           <MenuItem value="cost">Giá vốn</MenuItem>
         </TextField>
         <TextField label={f.mode === 'profit' ? 'Lãi (đ)' : 'Giá vốn (đ)'} type="number" value={f.value} onChange={(e) => set({ ...f, value: e.target.value })} />
       </Stack>
+      {rc?.hasRecipe && (
+        <Typography variant="caption" color="text.secondary">
+          {suggest != null ? `Giá vốn theo công thức ngày ${formatDate(f.effectiveFrom)}: ${formatVnd(suggest)}` : missingText(rc.missingCost)}
+        </Typography>
+      )}
       {check && (
         <Typography variant="body2" color={check.errors.length ? 'error' : check.warnings.length ? 'warning.main' : 'text.secondary'}>
           Lãi {formatVnd(profit)} ({Number(f.price) ? Math.round((profit / Number(f.price)) * 100) : 0}%) {[...check.errors, ...check.warnings].join('; ')}
@@ -132,6 +170,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const { data: me } = useMe();
   const admin = isAdmin(me);
   const { data: p } = useQuery({ queryKey: ['product', id], queryFn: () => api<ProductDetail>(`/products/${id}`) });
+  const { data: rc } = useRecipeCost(id, todayVN(), admin);
   const [edit, setEdit] = useState<Partial<ProductView> | null>(null);
   const [price, setPrice] = useState<PriceForm | null>(null);
   const [error, setError] = useState('');
@@ -206,6 +245,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
               {p.profit != null && ` · lãi ${formatVnd(p.profit)} (${p.profitPct}%)`}
               {p.wholesalePrice != null && ` · Sỉ ${formatVnd(p.wholesalePrice)}`}
             </Typography>
+            {admin && rc?.hasRecipe && <RecipeProfitLine p={p} rc={rc} />}
             {p.note && <Typography color="text.secondary">{p.note}</Typography>}
           </Stack>
         )}
@@ -234,7 +274,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
                 </ListItem>
               ))}
             </List>
-            {price && <PriceFields f={price} set={setPrice} />}
+            {price && <PriceFields f={price} set={setPrice} productId={id} />}
           </>
         )}
         {error && (
@@ -282,6 +322,19 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
 
 const pctText = (profit: number, price: number) => `${(Math.round((profit / price) * 1000) / 10).toLocaleString('vi-VN')}%`;
 
+/** Lãi thực theo giá vốn công thức hôm nay; cảnh báo khi thấp hơn lãi đang dùng của giá Lẻ (không chặn, không đổi đơn). */
+function RecipeProfitLine({ p, rc }: { p: ProductView; rc: RecipeCost }) {
+  if (rc.unitCost == null) return <Typography color="text.secondary">{missingText(rc.missingCost)}</Typography>;
+  if (p.price == null) return <Typography color="text.secondary">Giá vốn theo công thức: {formatVnd(rc.unitCost)}</Typography>;
+  const real = p.price - rc.unitCost;
+  const low = p.profit != null && real < p.profit;
+  return (
+    <Typography color={low ? 'warning.main' : 'text.secondary'} title="Theo công thức hiện tại và giá nguyên liệu hôm nay">
+      {low && '⚠ '}Giá vốn theo công thức: {formatVnd(rc.unitCost)} · lãi thực {formatVnd(real)} ({p.price ? pctText(real, p.price) : '—'})
+    </Typography>
+  );
+}
+
 /** Nhập giá vốn (và giá bán nếu đổi) cho nhiều món cùng ngày áp dụng; lãi = giá bán − vốn. */
 function BulkPriceDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -289,6 +342,10 @@ function BulkPriceDialog({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(todayVN());
   const [tier, setTier] = useState<PriceTier>('retail');
   const { data: products = [] } = useProducts(date);
+  const { data: recipeCosts = {} } = useQuery({
+    queryKey: ['products', 'recipe-costs', date],
+    queryFn: () => api<Record<number, number | null>>(`/products/recipe-costs?date=${date}`),
+  });
   // Ô chưa gõ = undefined: vốn mới để trống, giá bán điền sẵn giá hiện tại.
   const [edits, setEdits] = useState<Record<number, { cost?: string; price?: string }>>({});
   const [error, setError] = useState('');
@@ -376,7 +433,16 @@ function BulkPriceDialog({ onClose }: { onClose: () => void }) {
                 <TableCell align="right">{r.curPrice == null ? '—' : formatVnd(r.curPrice)}</TableCell>
                 <TableCell align="right">{r.oldCost == null ? '—' : formatVnd(r.oldCost)}</TableCell>
                 <TableCell>
-                  <TextField size="small" type="number" value={r.e.cost ?? ''} onChange={(ev) => edit(r.p.id, { cost: ev.target.value })} sx={{ width: 120 }} />
+                  <TextField
+                    size="small"
+                    type="number"
+                    value={r.e.cost ?? ''}
+                    // Gợi ý mờ theo công thức: không tính là đã nhập, món chỉ lưu khi gõ vốn hoặc đổi giá bán.
+                    placeholder={recipeCosts[r.p.id] != null ? String(recipeCosts[r.p.id]) : undefined}
+                    title={recipeCosts[r.p.id] != null ? 'Giá vốn theo công thức' : undefined}
+                    onChange={(ev) => edit(r.p.id, { cost: ev.target.value })}
+                    sx={{ width: 120 }}
+                  />
                 </TableCell>
                 <TableCell>
                   <TextField size="small" type="number" value={r.priceText} onChange={(ev) => edit(r.p.id, { price: ev.target.value })} sx={{ width: 120 }} />

@@ -72,7 +72,7 @@ const TOPIC_KEYS: Record<string, string[]> = {
   orders: ['orders', 'summary', 'prep', 'debts', 'reports', 'dispatch', 'mine', 'order'],
   debts: ['debts', 'orders', 'summary', 'reports', 'mine'],
   dispatch: ['dispatch', 'mine', 'orders'],
-  catalog: ['products', 'product'],
+  catalog: ['products', 'product', 'ingredients', 'ingredient', 'recipe', 'prep'],
   config: ['config', 'customers', 'dispatch', 'users'],
 };
 

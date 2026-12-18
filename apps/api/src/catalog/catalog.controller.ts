@@ -5,6 +5,8 @@ import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DATE_RE } from '../common/prisma.service';
+import { RecipesModule } from '../recipes/recipes.controller';
+import { RecipesService } from '../recipes/recipes.service';
 import { CatalogService } from './catalog.service';
 
 class PriceDto {
@@ -65,7 +67,10 @@ export class MergeDto {
 @ApiTags('catalog')
 @Controller('products')
 export class CatalogController {
-  constructor(private svc: CatalogService) {}
+  constructor(
+    private svc: CatalogService,
+    private recipes: RecipesService,
+  ) {}
 
   @Get()
   list(@Query('date') date?: string, @Query('all') all?: string) {
@@ -82,6 +87,13 @@ export class CatalogController {
   @Post('prices/bulk/impact')
   bulkImpact(@Body() dto: BulkPriceDto) {
     return this.svc.bulkImpact(dto);
+  }
+
+  /** Giá vốn theo công thức của mọi món có công thức: `{ [productId]: unitCost | null }`. */
+  @Roles('admin')
+  @Get('recipe-costs')
+  recipeCosts(@Query('date') date?: string) {
+    return this.recipes.productCosts(date || undefined);
   }
 
   @Get(':id')
@@ -107,6 +119,13 @@ export class CatalogController {
     return this.svc.repriceImpact(id, tier, from);
   }
 
+  /** Giá vốn một đơn vị theo công thức tại `date` — gợi ý khi thêm giá. */
+  @Roles('admin')
+  @Get(':id/recipe-cost')
+  recipeCost(@Param('id', ParseIntPipe) id: number, @Query('date') date?: string) {
+    return this.recipes.productCost(id, date || undefined);
+  }
+
   @Roles('admin')
   @Post(':id/prices')
   addPrice(@Param('id', ParseIntPipe) id: number, @Body() dto: AddPriceDto, @CurrentUser() u: AuthUser) {
@@ -126,5 +145,5 @@ export class CatalogController {
   }
 }
 
-@Module({ controllers: [CatalogController], providers: [CatalogService], exports: [CatalogService] })
+@Module({ imports: [RecipesModule], controllers: [CatalogController], providers: [CatalogService], exports: [CatalogService] })
 export class CatalogModule {}

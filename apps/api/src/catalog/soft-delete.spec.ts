@@ -24,6 +24,7 @@ db('xoá mềm mức giá, món, khách; nhật ký giữ dữ liệu cũ (#37, 
   const cleanup = async () => {
     await prisma.order.deleteMany({ where: { customer: { name: { startsWith: 'Zharden' } } } });
     await prisma.product.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
+    await prisma.ingredient.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
     await prisma.customer.deleteMany({ where: { name: { startsWith: 'Zharden' } } });
   };
   beforeAll(cleanup);
@@ -72,6 +73,24 @@ db('xoá mềm mức giá, món, khách; nhật ký giữ dữ liệu cũ (#37, 
     // Món đã ghép không chọn được khi nhập đơn; tạo món trùng tên món đã ghép thì được.
     await expect(orders.create({ date: '2099-11-12', customerId: cust, items: [{ productId: merge, qty: 1 }] }, user)).rejects.toThrow('không tồn tại');
     await catalog.create({ name: 'Zharden B', price: 1000, profit: 100 }, user.id);
+  });
+
+  it('ghép món: công thức chuyển sang món chưa có công thức, ngược lại bị xoá', async () => {
+    const ing = (await prisma.ingredient.create({ data: { name: 'Zharden nguyên liệu', unit: 'kg' } })).id;
+    const recipe = (productId: number, qty: number) =>
+      prisma.recipe.create({ data: { productId, yieldQty: 1, lines: { create: { ingredientId: ing, qty } } } });
+    const a = await product('Zharden CT A', [{ from: '2099-11-01', price: 1000 }]);
+    const b = await product('Zharden CT B', [{ from: '2099-11-01', price: 1000 }]);
+    await recipe(b, 2);
+    await catalog.merge(a, b, user.id);
+    const moved = await prisma.recipe.findUniqueOrThrow({ where: { productId: a }, include: { lines: true } });
+    expect(Number(moved.lines[0].qty)).toBe(2);
+
+    const c = await product('Zharden CT C', [{ from: '2099-11-01', price: 1000 }]);
+    await recipe(c, 3);
+    await catalog.merge(a, c, user.id);
+    expect(Number((await prisma.recipe.findUniqueOrThrow({ where: { productId: a }, include: { lines: true } })).lines[0].qty)).toBe(2);
+    expect(await prisma.recipe.findUnique({ where: { productId: c } })).toBeNull();
   });
 
   it('cập nhật lại giá: nhật ký giữ đơn giá và lãi cũ của từng dòng', async () => {

@@ -16,6 +16,7 @@ import { DispatchModule } from './dispatch/dispatch.controller';
 import { ImportModule } from './import/import.controller';
 import { OrdersModule } from './orders/orders.controller';
 import { PrepModule } from './prep/prep.controller';
+import { RecipesModule } from './recipes/recipes.controller';
 import { ReportsModule } from './reports/reports.controller';
 
 @Injectable()
@@ -38,6 +39,7 @@ class Tasks {
     AuthModule,
     ConfigModule,
     CatalogModule,
+    RecipesModule,
     CustomersModule,
     OrdersModule,
     PrepModule,

@@ -32,6 +32,8 @@ export interface ProductView {
   profitPct?: number | null;
   wholesalePrice: number | null;
   wholesaleProfit?: number | null;
+  /** Có công thức chưa (chỉ trong danh sách `GET /products`). */
+  hasRecipe?: boolean;
 }
 
 export interface PriceView {
@@ -261,4 +263,51 @@ export interface ReportView {
     maxReminders: number;
     age: Record<'0-3' | '4-7' | '>7', number>;
   }[];
+}
+
+/** Nguyên liệu trong danh sách (`GET /ingredients?date=`). `unitCost` chỉ admin nhận (bị ẩn với người khác). */
+export interface IngredientView {
+  id: number;
+  name: string;
+  unit: string;
+  kind: 'raw' | 'semi';
+  note: string | null;
+  /** Bán thành phẩm: đã có công thức chưa. Nguyên liệu thô luôn false. */
+  hasRecipe: boolean;
+  unitCost?: number | null;
+}
+
+export interface IngredientDetail extends IngredientView {
+  prices: { id: number; effectiveFrom: string; unitCost?: number; createdAt: string }[];
+  /** Tên món / bán thành phẩm có công thức dùng nguyên liệu này. */
+  usedIn: string[];
+}
+
+/** Công thức của món hoặc bán thành phẩm (`GET /products/:id/recipe`, `/ingredients/:id/recipe`); null nếu chưa có. */
+export interface RecipeView {
+  yieldQty: number;
+  prepNote: string | null;
+  processNote: string | null;
+  cookNote: string | null;
+  lines: { ingredientId: number; name: string; unit: string; kind: 'raw' | 'semi'; qty: number; unitCost?: number | null; lineCost?: number | null }[];
+  unitCost?: number | null;
+  missingCost?: string[];
+}
+
+export interface RecipeInput {
+  yieldQty: number;
+  prepNote?: string | null;
+  processNote?: string | null;
+  cookNote?: string | null;
+  lines: { ingredientId: number; qty: number }[];
+}
+
+/** Danh sách đi chợ (`GET /prep/:date/shopping`). Tiền chỉ admin nhận. */
+export interface ShoppingView {
+  date: string;
+  raw: { ingredientId: number; name: string; unit: string; qty: number; lineCost?: number | null }[];
+  semi: { ingredientId: number; name: string; unit: string; qty: number }[];
+  noRecipe: { key: string; name: string; unit: string; qty: number }[];
+  totalCost?: number | null;
+  missingCost?: string[];
 }

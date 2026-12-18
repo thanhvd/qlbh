@@ -15,7 +15,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import { compareRoom, DispatchPlanView, formatVnd, OrderView, PrepView, slotLabel } from '@qlbh/shared';
+import { compareRoom, DispatchPlanView, formatVnd, OrderView, PrepView, ShoppingView, slotLabel } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api, errMsg, isAdmin, useDay, useMe } from '../api';
@@ -35,6 +35,54 @@ function tripsOf(slots: (number | null)[], window: number) {
     } else trips.push({ label: slotLabel(s), slots: [s] });
   }
   return trips;
+}
+
+const qtyText = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+
+/** Đi chợ: nguyên liệu thô cần mua, bán thành phẩm cần làm, món chưa có công thức; tiền chỉ admin. */
+function ShoppingSection({ day, admin }: { day: string; admin: boolean }) {
+  const { data: s } = useQuery({ queryKey: ['prep', day, 'shopping'], queryFn: () => api<ShoppingView>(`/prep/${day}/shopping`) });
+  if (!s || (!s.raw.length && !s.semi.length && !s.noRecipe.length)) return null;
+  const group = (title: string, rows: { key: string | number; name: string; unit: string; qty: number; cost?: number | null }[], money = false) =>
+    rows.length > 0 && (
+      <Box sx={{ mb: 2, breakInside: 'avoid' }}>
+        <Typography variant="subtitle2" color="text.secondary">
+          {title}
+        </Typography>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.key}>
+                  <TableCell>{r.name}</TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <b>{qtyText(r.qty)}</b> {r.unit}
+                  </TableCell>
+                  {money && <TableCell align="right">{r.cost == null ? '—' : formatVnd(r.cost)}</TableCell>}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Box>
+    );
+  return (
+    <Box sx={{ mb: 3 }}>
+      <Typography variant="h6">② Đi chợ</Typography>
+      {group(
+        'Nguyên liệu cần mua',
+        s.raw.map((r) => ({ key: r.ingredientId, name: r.name, unit: r.unit, qty: r.qty, cost: r.lineCost })),
+        admin,
+      )}
+      {admin && s.raw.length > 0 && (
+        <Typography variant="body2" sx={{ mt: -1, mb: 2 }} color={s.totalCost == null ? 'warning.main' : undefined}>
+          Tổng tiền dự kiến: {s.totalCost != null ? <b>{formatVnd(s.totalCost)}</b> : `Chưa tính được, thiếu giá: ${s.missingCost?.join(', ')}`}
+        </Typography>
+      )}
+      {group('Bán thành phẩm cần làm', s.semi.map((r) => ({ key: r.ingredientId, ...r })))}
+      {group('Chưa có công thức', s.noRecipe)}
+    </Box>
+  );
 }
 
 export function PrepPage() {
@@ -200,7 +248,9 @@ export function PrepPage() {
         </TableContainer>
       )}
 
-      <Typography variant="h6">② Danh sách giao</Typography>
+      <ShoppingSection day={day} admin={isAdmin(me)} />
+
+      <Typography variant="h6">③ Danh sách giao</Typography>
       {delivery.map((sec) => (
         <Box key={sec.title} sx={{ mb: 1 }}>
           {sec.groups[0][0] !== sec.title && (

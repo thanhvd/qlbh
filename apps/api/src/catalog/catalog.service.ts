@@ -49,10 +49,10 @@ export class CatalogService {
   async list(date = todayVN(), includeInactive = false): Promise<ProductView[]> {
     const products = await this.prisma.product.findMany({
       where: { deletedAt: null, ...(includeInactive ? {} : { active: true }) },
-      include: { prices: { where: LIVE } },
+      include: { prices: { where: LIVE }, recipe: { select: { id: true } } },
       orderBy: [{ sortOrder: 'asc' }, { group: 'asc' }, { name: 'asc' }],
     });
-    return products.map((p) => this.view(p, p.prices, date));
+    return products.map((p) => ({ ...this.view(p, p.prices, date), hasRecipe: !!p.recipe }));
   }
 
   async detail(id: number): Promise<ProductDetail> {
@@ -301,6 +301,9 @@ export class CatalogService {
         await tx.price.update({ where: { id: pr.id }, data: clash ? { deletedAt: now } : { productId: keepId } });
       }
       await tx.prepCheck.deleteMany({ where: { productId: mergeId } });
+      // Công thức: chuyển sang món giữ lại nếu món đó chưa có, ngược lại bỏ công thức của món bị ghép.
+      if (await tx.recipe.findUnique({ where: { productId: keepId } })) await tx.recipe.deleteMany({ where: { productId: mergeId } });
+      else await tx.recipe.updateMany({ where: { productId: mergeId }, data: { productId: keepId } });
       await tx.product.update({ where: { id: mergeId }, data: { deletedAt: now } });
       await this.audit.log(userId, 'product', mergeId, 'merge', merged, { keepId, orderItemIds }, tx);
     });
