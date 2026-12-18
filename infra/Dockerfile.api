@@ -1,6 +1,6 @@
 # Build từ thư mục gốc repo: docker build -f infra/Dockerfile.api .
-FROM node:22-alpine AS build
-RUN apk add --no-cache openssl && corepack enable
+FROM node:26-alpine AS build
+RUN apk add --no-cache openssl && npm install -g corepack && corepack enable
 WORKDIR /repo
 # Tải gói theo lockfile trước để cache layer khi chỉ sửa code.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile --offline --filter "@qlbh/api..." \
       --module commonjs --target es2022 --esModuleInterop --skipLibCheck \
  && pnpm --filter @qlbh/api deploy --prod /out
 
-FROM node:22-alpine
+FROM node:26-alpine
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY --from=build /out ./
