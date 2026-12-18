@@ -132,9 +132,10 @@ export class ImportController {
         }
         // Một tên sheet có thể có nhiều dòng giá (khác ngày) ghép vào món gốc khác nhau:
         // dòng đơn lấy món của dòng giá có ngày áp dụng gần nhất ≤ ngày đơn (không có thì dòng sớm nhất).
+        const productById = new Map([...byName.values()].map((p) => [p.id, p]));
         const productFor = (name: string, date: string) => {
           const ms = mapped.filter((m) => fold(m.sourceName) === fold(name)).sort((x, y) => x.effectiveFrom.localeCompare(y.effectiveFrom));
-          return (ms.filter((m) => m.effectiveFrom <= date).pop() ?? ms[0]).productId;
+          return productById.get((ms.filter((m) => m.effectiveFrom <= date).pop() ?? ms[0]).productId)!;
         };
 
         // Giá: trùng (món, bậc, ngày) thì BẢNG GIÁ thắng giá suy ra từ SỔ ĐƠN.
@@ -250,15 +251,20 @@ export class ImportController {
           await tx.orderItem.deleteMany({ where: { orderId: order.id } });
           if (o.items.length) {
             await tx.orderItem.createMany({
-              data: o.items.map((i) => ({
-                orderId: order.id,
-                productId: productFor(i.productName, o.date),
-                qty: new Prisma.Decimal(i.qty),
-                unitPrice: i.unitPrice,
-                unitProfit: i.unitProfit,
-                amount: i.amount,
-                profit: i.profit,
-              })),
+              data: o.items.map((i) => {
+                const p = productFor(i.productName, o.date);
+                return {
+                  orderId: order.id,
+                  productId: p.id,
+                  productName: p.name,
+                  unit: p.unit,
+                  qty: new Prisma.Decimal(i.qty),
+                  unitPrice: i.unitPrice,
+                  unitProfit: i.unitProfit,
+                  amount: i.amount,
+                  profit: i.profit,
+                };
+              }),
             });
           }
           await tx.debtReminder.deleteMany({ where: { orderId: order.id, channel: 'sheet' } });

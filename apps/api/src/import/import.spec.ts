@@ -67,6 +67,7 @@ db('nhập Google Sheet (DB)', () => {
     let o = await byName();
     // #7: cùng tên sheet, 2 dòng giá ghép vào 2 món gốc → dòng đơn theo ngày đơn.
     expect(o['Zimport An'].items[0].product.name).toBe('Zimport món A');
+    expect(o['Zimport An'].items[0].productName).toBe('Zimport món A');
     expect(o['Zimport Dung'].items[0].product.name).toBe('Zimport món B');
     const owing1 = r1.reconciliation.owing!.actual;
 

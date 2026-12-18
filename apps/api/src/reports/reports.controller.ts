@@ -174,7 +174,7 @@ export class ReportsService {
   async ordersWorkbook(from: string, to: string) {
     const rows = await this.prisma.order.findMany({
       where: { date: { gte: toDate(from), lte: toDate(to) }, deletedAt: null },
-      include: { items: { include: { product: true }, orderBy: { id: 'asc' } }, customer: true, stops: true },
+      include: { items: { orderBy: { id: 'asc' } }, customer: true, stops: true },
       orderBy: [{ date: 'asc' }, { slotMinutes: 'asc' }, { id: 'asc' }],
     });
     const wb = new ExcelJS.Workbook();
@@ -195,9 +195,9 @@ export class ReportsService {
           o.customer.name,
           o.locationCode ?? '',
           o.room ?? '',
-          i?.product.name ?? '',
+          i?.productName ?? '',
           i ? Number(i.qty) : '',
-          i?.product.unit ?? '',
+          i?.unit ?? '',
           i?.unitPrice ?? '',
           i?.unitProfit ?? '',
           adj || '',

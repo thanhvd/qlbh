@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { PriceTier } from '@qlbh/shared';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DATE_RE } from '../common/prisma.service';
 import { CatalogService } from './catalog.service';
@@ -42,6 +43,20 @@ export class AddPriceDto extends PriceDto {
   @IsOptional() @IsBoolean() repriceOrders?: boolean;
 }
 
+class BulkPriceItemDto {
+  @IsInt() productId: number;
+  @IsInt() price: number;
+  @IsOptional() @IsInt() profit?: number;
+  @IsOptional() @IsInt() cost?: number;
+}
+
+export class BulkPriceDto {
+  @IsOptional() @IsIn(['retail', 'wholesale']) tier?: PriceTier;
+  @Matches(DATE_RE, { message: 'Ngày cần dạng YYYY-MM-DD' }) effectiveFrom: string;
+  @IsOptional() @IsBoolean() repriceOrders?: boolean;
+  @IsArray() @ValidateNested({ each: true }) @Type(() => BulkPriceItemDto) items: BulkPriceItemDto[];
+}
+
 export class MergeDto {
   @IsInt() keepId: number;
   @IsInt() mergeId: number;
@@ -55,6 +70,18 @@ export class CatalogController {
   @Get()
   list(@Query('date') date?: string, @Query('all') all?: string) {
     return this.svc.list(date || undefined, all === '1');
+  }
+
+  @Roles('admin')
+  @Post('prices/bulk')
+  bulkPrices(@Body() dto: BulkPriceDto, @CurrentUser() u: AuthUser) {
+    return this.svc.bulkPrices(dto, u.id);
+  }
+
+  @Roles('admin')
+  @Post('prices/bulk/impact')
+  bulkImpact(@Body() dto: BulkPriceDto) {
+    return this.svc.bulkImpact(dto);
   }
 
   @Get(':id')

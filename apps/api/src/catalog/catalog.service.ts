@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Product, Price } from '@prisma/client';
-import { lineTotals, PriceTier, ProductDetail, ProductView, resolvePrice, todayVN, validatePrice } from '@qlbh/shared';
+import { BulkPriceInput, lineTotals, PriceTier, ProductDetail, ProductView, resolvePrice, todayVN, validatePrice } from '@qlbh/shared';
 import { AuditService } from '../common/audit.service';
 import { EventsGateway } from '../common/events.gateway';
 import { isoDate, PrismaService, toDate } from '../common/prisma.service';
@@ -158,15 +158,15 @@ export class CatalogService {
     return { lines: ids.length };
   }
 
-  private async affectedItems(productId: number, tier: PriceTier, from: string) {
-    const next = await this.prisma.price.findFirst({
+  private async affectedItems(productId: number, tier: PriceTier, from: string, db: Prisma.TransactionClient = this.prisma) {
+    const next = await db.price.findFirst({
       where: { productId, tier, ...LIVE, effectiveFrom: { gt: toDate(from) } },
       orderBy: { effectiveFrom: 'asc' },
     });
     // Giá Lẻ áp cho khách không phải Sỉ, và cho khách Sỉ ở những ngày trước giá Sỉ đầu tiên (resolvePrice rơi về giá Lẻ).
     const firstWholesale =
       tier === 'retail'
-        ? await this.prisma.price.findFirst({ where: { productId, tier: 'wholesale', ...LIVE }, orderBy: { effectiveFrom: 'asc' } })
+        ? await db.price.findFirst({ where: { productId, tier: 'wholesale', ...LIVE }, orderBy: { effectiveFrom: 'asc' } })
         : null;
     const who: Prisma.OrderWhereInput =
       tier === 'wholesale'
@@ -174,7 +174,7 @@ export class CatalogService {
         : firstWholesale
           ? { OR: [{ customer: { priceTier: { not: 'wholesale' } } }, { date: { lt: firstWholesale.effectiveFrom } }] }
           : {};
-    const items = await this.prisma.orderItem.findMany({
+    const items = await db.orderItem.findMany({
       where: {
         productId,
         order: {
@@ -191,23 +191,74 @@ export class CatalogService {
   async addPrice(productId: number, input: PriceInput & { repriceOrders?: boolean }, userId: number) {
     const price = this.normalizePrice(input);
     if (!(await this.prisma.product.findFirst({ where: { id: productId, ...LIVE } }))) throw new NotFoundException('Không tìm thấy món');
-    const exists = await this.prisma.price.findFirst({
-      where: { productId, tier: price.tier, effectiveFrom: toDate(price.effectiveFrom), ...LIVE },
-    });
-    if (exists) throw new BadRequestException('Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng');
-    await this.prisma.$transaction(async (tx) => {
-      const created = await tx.price.create({
-        data: { productId, ...price, effectiveFrom: toDate(price.effectiveFrom), createdById: userId },
-      });
-      await this.audit.log(userId, 'price', created.id, 'create', null, created, tx);
-      if (input.repriceOrders) {
-        const ids = await this.affectedItems(productId, price.tier, price.effectiveFrom);
-        await this.repriceItems(tx, ids, price.price, price.profit, userId);
-      }
-    });
+    await this.prisma.$transaction((tx) => this.savePrice(tx, productId, price, !!input.repriceOrders, false, userId));
     this.events.emit('catalog');
     if (input.repriceOrders) this.events.emit('orders');
     return this.detail(productId);
+  }
+
+  /** Tạo một mức giá (+ cập nhật lại đơn nếu chọn). Trùng ngày: `replace` thì xoá mềm mức cũ, không thì báo lỗi. */
+  private async savePrice(
+    tx: Prisma.TransactionClient,
+    productId: number,
+    price: ReturnType<CatalogService['normalizePrice']>,
+    repriceOrders: boolean,
+    replace: boolean,
+    userId: number,
+  ) {
+    const effectiveFrom = toDate(price.effectiveFrom);
+    const exists = await tx.price.findFirst({ where: { productId, tier: price.tier, effectiveFrom, ...LIVE } });
+    if (exists && !replace) throw new BadRequestException('Đã có mức giá cùng món, cùng loại, cùng ngày áp dụng');
+    if (exists) {
+      await tx.price.update({ where: { id: exists.id }, data: { deletedAt: new Date() } });
+      await this.audit.log(userId, 'price', exists.id, 'delete', exists, null, tx);
+    }
+    const created = await tx.price.create({ data: { productId, ...price, effectiveFrom, createdById: userId } });
+    await this.audit.log(userId, 'price', created.id, 'create', null, created, tx);
+    if (repriceOrders) {
+      const ids = await this.affectedItems(productId, price.tier, price.effectiveFrom, tx);
+      await this.repriceItems(tx, ids, price.price, price.profit, userId);
+    }
+  }
+
+  /** Kiểm tra lô giá; lỗi nêu tên món. */
+  private async bulkRows(input: BulkPriceInput) {
+    if (!input.items.length) throw new BadRequestException('Chưa nhập giá món nào');
+    const products = await this.prisma.product.findMany({ where: { id: { in: input.items.map((i) => i.productId) }, ...LIVE } });
+    const seen = new Set<number>();
+    return input.items.map((it) => {
+      const p = products.find((x) => x.id === it.productId);
+      if (!p) throw new NotFoundException(`Không tìm thấy món #${it.productId}`);
+      if (seen.has(p.id)) throw new BadRequestException(`${p.name}: nhập hai lần trong lô`);
+      seen.add(p.id);
+      try {
+        return { productId: p.id, price: this.normalizePrice({ ...it, tier: input.tier, effectiveFrom: input.effectiveFrom }) };
+      } catch (e) {
+        throw new BadRequestException(`${p.name}: ${(e as Error).message}`);
+      }
+    });
+  }
+
+  /** Tổng số dòng đơn sẽ bị đổi nếu cập nhật lại đơn theo cả lô. */
+  async bulkImpact(input: BulkPriceInput) {
+    let lines = 0;
+    for (const r of await this.bulkRows(input)) lines += (await this.affectedItems(r.productId, r.price.tier, r.price.effectiveFrom)).length;
+    return { lines };
+  }
+
+  /** Lưu cả lô trong một transaction: một dòng lỗi thì không lưu dòng nào. */
+  async bulkPrices(input: BulkPriceInput, userId: number) {
+    const rows = await this.bulkRows(input);
+    const reprice = !!input.repriceOrders;
+    await this.prisma.$transaction(
+      async (tx) => {
+        for (const r of rows) await this.savePrice(tx, r.productId, r.price, reprice, true, userId);
+      },
+      { timeout: 30_000 },
+    );
+    this.events.emit('catalog');
+    if (reprice) this.events.emit('orders');
+    return { saved: rows.length };
   }
 
   private async repriceItems(tx: Prisma.TransactionClient, itemIds: number[], unitPrice: number, unitProfit: number, userId: number) {

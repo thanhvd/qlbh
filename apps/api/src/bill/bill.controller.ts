@@ -33,7 +33,7 @@ export class BillController {
     const [orders, plan, shippers, shopName, bank] = await Promise.all([
       this.prisma.order.findMany({
         where: { date: d, deletedAt: null, deliveryStatus: { not: 'cancelled' } },
-        include: { customer: true, items: { include: { product: true }, orderBy: { id: 'asc' } } },
+        include: { customer: true, items: { orderBy: { id: 'asc' } } },
       }),
       this.prisma.dispatchPlan.findUnique({ where: { date: d }, include: { stops: true } }),
       this.prisma.shipper.findMany(),
@@ -42,7 +42,7 @@ export class BillController {
     ]);
     if (!orders.length) throw new BadRequestException('Ngày này chưa có đơn');
     let bills = buildBills({
-      orders: orders.map((o) => ({ ...o, customerName: o.customer.name, items: o.items.map((i) => ({ name: i.product.name, qty: Number(i.qty) })) })),
+      orders: orders.map((o) => ({ ...o, customerName: o.customer.name, items: o.items.map((i) => ({ name: i.productName, qty: Number(i.qty) })) })),
       stops: plan?.stops,
       shippers,
     });

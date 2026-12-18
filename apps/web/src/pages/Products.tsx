@@ -1,5 +1,6 @@
 import AddIcon from '@mui/icons-material/Add';
 import MergeIcon from '@mui/icons-material/MergeType';
+import PriceIcon from '@mui/icons-material/PriceChange';
 import {
   Alert,
   Autocomplete,
@@ -17,13 +18,20 @@ import {
   ListItemText,
   MenuItem,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers';
-import { formatDate, formatVnd, matches, PriceTier, ProductDetail, ProductView, todayVN, validatePrice } from '@qlbh/shared';
+import { BulkPriceInput, formatDate, formatVnd, matches, PriceTier, ProductDetail, ProductView, todayVN, validatePrice } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
@@ -93,6 +101,31 @@ function SubUnitFields({ unit, subUnit, factor, set }: { unit: string; subUnit: 
   );
 }
 
+/** Hỏi "Cập nhật lại N dòng đơn?"; mặc định không cập nhật: "Giữ giá cũ" được focus khi hộp thoại mở xong (autoFocus bị bẫy focus của hộp thoại cha giành lại); Enter/Esc/bấm ngoài đều là giữ. */
+function useAskReprice() {
+  const [ask, setAsk] = useState<{ lines: number; from: string; answer: (v: boolean) => void } | null>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const askReprice = (lines: number, from: string) => new Promise<boolean>((answer) => setAsk({ lines, from, answer }));
+  const reply = (v: boolean) => {
+    ask?.answer(v);
+    setAsk(null);
+  };
+  const dialog = (
+    <Dialog open={!!ask} onClose={() => reply(false)} slotProps={{ transition: { onEntered: () => keepRef.current?.focus() } }}>
+      <DialogContent>
+        Cập nhật lại {ask?.lines} dòng đơn từ ngày {ask && formatDate(ask.from)} theo giá mới?
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => reply(true)}>Cập nhật {ask?.lines} dòng</Button>
+        <Button variant="contained" ref={keepRef} onClick={() => reply(false)}>
+          Giữ giá cũ
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+  return [askReprice, dialog] as const;
+}
+
 function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -102,13 +135,7 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const [edit, setEdit] = useState<Partial<ProductView> | null>(null);
   const [price, setPrice] = useState<PriceForm | null>(null);
   const [error, setError] = useState('');
-  const [ask, setAsk] = useState<{ lines: number; from: string; answer: (v: boolean) => void } | null>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const askReprice = (lines: number, from: string) => new Promise<boolean>((answer) => setAsk({ lines, from, answer }));
-  const reply = (v: boolean) => {
-    ask?.answer(v);
-    setAsk(null);
-  };
+  const [askReprice, askDialog] = useAskReprice();
 
   const refresh = (d?: ProductDetail) => {
     if (d) qc.setQueryData(['product', id], d);
@@ -248,18 +275,143 @@ function ProductDialog({ id, onClose }: { id: number; onClose: () => void }) {
         )}
         <Button onClick={() => (edit ? setEdit(null) : price ? setPrice(null) : onClose())}>{edit || price ? 'Huỷ' : 'Đóng'}</Button>
       </DialogActions>
-      {/* Mặc định không cập nhật đơn cũ: "Giữ giá cũ" được focus khi hộp thoại mở xong (autoFocus bị bẫy focus của hộp thoại món giành lại); Enter/Esc/bấm ngoài đều là giữ. */}
-      <Dialog open={!!ask} onClose={() => reply(false)} slotProps={{ transition: { onEntered: () => keepRef.current?.focus() } }}>
-        <DialogContent>
-          Cập nhật lại {ask?.lines} dòng đơn từ ngày {ask && formatDate(ask.from)} theo giá mới?
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => reply(true)}>Cập nhật {ask?.lines} dòng</Button>
-          <Button variant="contained" ref={keepRef} onClick={() => reply(false)}>
-            Giữ giá cũ
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {askDialog}
+    </Dialog>
+  );
+}
+
+const pctText = (profit: number, price: number) => `${(Math.round((profit / price) * 1000) / 10).toLocaleString('vi-VN')}%`;
+
+/** Nhập giá vốn (và giá bán nếu đổi) cho nhiều món cùng ngày áp dụng; lãi = giá bán − vốn. */
+function BulkPriceDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [date, setDate] = useState(todayVN());
+  const [tier, setTier] = useState<PriceTier>('retail');
+  const { data: products = [] } = useProducts(date);
+  // Ô chưa gõ = undefined: vốn mới để trống, giá bán điền sẵn giá hiện tại.
+  const [edits, setEdits] = useState<Record<number, { cost?: string; price?: string }>>({});
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [askReprice, askDialog] = useAskReprice();
+  const edit = (id: number, v: { cost?: string; price?: string }) => setEdits({ ...edits, [id]: { ...edits[id], ...v } });
+
+  const rows = products.map((p) => {
+    const curPrice = tier === 'wholesale' ? p.wholesalePrice : p.price;
+    const curProfit = tier === 'wholesale' ? p.wholesaleProfit : p.profit;
+    const oldCost = curPrice != null && curProfit != null ? curPrice - curProfit : null;
+    const e = edits[p.id] ?? {};
+    const priceText = e.price ?? (curPrice == null ? '' : String(curPrice));
+    const changed = !!e.cost || (priceText !== '' && Number(priceText) !== curPrice);
+    const price = priceText === '' ? null : Number(priceText);
+    const cost = e.cost ? Number(e.cost) : oldCost;
+    let problem = '';
+    if (changed && price == null) problem = 'Thiếu giá bán';
+    else if (changed && cost == null) problem = 'Thiếu giá vốn';
+    const check = price != null && cost != null ? validatePrice(price, price - cost) : null;
+    if (changed && !problem && check?.errors.length) problem = check.errors.join('; ');
+    return { p, curPrice, oldCost, e, priceText, changed, price, cost, problem, check };
+  });
+  const changed = rows.filter((r) => r.changed);
+
+  const reset = (f: () => void) => {
+    f();
+    setEdits({});
+    setError('');
+  };
+
+  const save = async () => {
+    const bad = changed.find((r) => r.problem);
+    if (bad) return setError(`${bad.p.name}: ${bad.problem}`);
+    const body: BulkPriceInput = { tier, effectiveFrom: date, items: changed.map((r) => ({ productId: r.p.id, price: r.price!, cost: r.cost! })) };
+    setError('');
+    setSaving(true);
+    try {
+      let repriceOrders = false;
+      if (date < todayVN()) {
+        const { lines } = await api<{ lines: number }>('/products/prices/bulk/impact', { body });
+        if (lines) repriceOrders = await askReprice(lines, date);
+      }
+      const { saved } = await api<{ saved: number }>('/products/prices/bulk', { body: { ...body, repriceOrders } });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['product'] });
+      if (repriceOrders) qc.invalidateQueries({ queryKey: ['orders'] });
+      toast(`Đã lưu giá ${saved} món`);
+      onClose();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} fullScreen>
+      <DialogTitle>Nhập giá theo ngày</DialogTitle>
+      <DialogContent dividers>
+        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
+          <DatePicker label="Áp dụng từ" value={dayjs(date)} onChange={(v) => v && reset(() => setDate(v.format('YYYY-MM-DD')))} format="DD/MM/YYYY" />
+          <ToggleButtonGroup exclusive size="small" value={tier} onChange={(_, v) => v && reset(() => setTier(v))}>
+            <ToggleButton value="retail">Lẻ</ToggleButton>
+            <ToggleButton value="wholesale">Sỉ</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+        <Table size="small" stickyHeader>
+          <TableHead>
+            <TableRow>
+              <TableCell>Món</TableCell>
+              <TableCell align="right">Giá hiện tại</TableCell>
+              <TableCell align="right">Vốn cũ</TableCell>
+              <TableCell>Vốn mới</TableCell>
+              <TableCell>Giá bán</TableCell>
+              <TableCell>Lãi</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.p.id} selected={r.changed}>
+                <TableCell>
+                  {r.p.name} <Typography component="span" variant="caption" color="text.secondary">/{r.p.unit}</Typography>
+                </TableCell>
+                <TableCell align="right">{r.curPrice == null ? '—' : formatVnd(r.curPrice)}</TableCell>
+                <TableCell align="right">{r.oldCost == null ? '—' : formatVnd(r.oldCost)}</TableCell>
+                <TableCell>
+                  <TextField size="small" type="number" value={r.e.cost ?? ''} onChange={(ev) => edit(r.p.id, { cost: ev.target.value })} sx={{ width: 120 }} />
+                </TableCell>
+                <TableCell>
+                  <TextField size="small" type="number" value={r.priceText} onChange={(ev) => edit(r.p.id, { price: ev.target.value })} sx={{ width: 120 }} />
+                </TableCell>
+                <TableCell>
+                  {r.changed &&
+                    (r.problem ? (
+                      <Typography variant="body2" color="error">
+                        {r.problem}
+                      </Typography>
+                    ) : (
+                      r.check && (
+                        <Typography variant="body2" color={r.check.warnings.length ? 'warning.main' : 'text.secondary'}>
+                          {formatVnd(r.price! - r.cost!)} ({pctText(r.price! - r.cost!, r.price!)}) {r.check.warnings.join('; ')}
+                        </Typography>
+                      )
+                    ))}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {error && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {error}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Huỷ</Button>
+        <Button variant="contained" onClick={save} disabled={!changed.length || saving}>
+          Lưu {changed.length} món
+        </Button>
+      </DialogActions>
+      {askDialog}
     </Dialog>
   );
 }
@@ -356,6 +508,7 @@ export function ProductsPage() {
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const groups = [...new Set(products.map((p) => p.group).filter(Boolean))].sort();
   const rows = products.filter((p) => (showInactive || p.active) && (!group || p.group === group) && (!q || matches(p.name, q)));
 
@@ -393,6 +546,9 @@ export function ProductsPage() {
             <Button startIcon={<MergeIcon />} onClick={() => setMerging(true)}>
               Ghép món
             </Button>
+            <Button startIcon={<PriceIcon />} onClick={() => setBulk(true)}>
+              Nhập giá theo ngày
+            </Button>
             <Button startIcon={<AddIcon />} variant="contained" onClick={() => setAdding(true)}>
               Thêm món
             </Button>
@@ -405,6 +561,7 @@ export function ProductsPage() {
       {open != null && <ProductDialog id={open} onClose={() => setOpen(null)} />}
       {adding && <NewProductDialog groups={groups} onClose={() => setAdding(false)} />}
       {merging && <MergeDialog products={products} onClose={() => setMerging(false)} />}
+      {bulk && <BulkPriceDialog onClose={() => setBulk(false)} />}
     </Box>
   );
 }

@@ -47,6 +47,14 @@ export interface ProductDetail extends ProductView {
   prices: PriceView[];
 }
 
+/** Nhập giá hàng loạt (`POST /products/prices/bulk`, `/bulk/impact`): một ngày áp dụng, một mức giá, nhiều món. */
+export interface BulkPriceInput {
+  tier?: PriceTier;
+  effectiveFrom: string;
+  repriceOrders?: boolean;
+  items: { productId: number; price: number; profit?: number; cost?: number }[];
+}
+
 export type CustomerType = 'resident' | 'company' | 'shop' | 'other';
 export const CUSTOMER_TYPES: Record<CustomerType, string> = { resident: 'Cư dân', company: 'Công ty', shop: 'Shop', other: 'Ngoài' };
 

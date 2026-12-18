@@ -49,7 +49,7 @@ export interface StatusInput {
 
 export const ORDER_INCLUDE = {
   customer: true,
-  items: { include: { product: true }, orderBy: { id: 'asc' } },
+  items: { orderBy: { id: 'asc' } },
   stops: true,
 } satisfies Prisma.OrderInclude;
 
@@ -114,8 +114,8 @@ export class OrdersService {
       items: o.items.map((i) => ({
         id: i.id,
         productId: i.productId,
-        productName: i.product.name,
-        unit: i.product.unit,
+        productName: i.productName,
+        unit: i.unit,
         qty: Number(i.qty),
         unitPrice: i.unitPrice,
         unitProfit: i.unitProfit,
@@ -185,6 +185,7 @@ export class OrdersService {
     date: string,
     tier: PriceTier,
     keep: Map<number, { unitPrice: number; unitProfit: number }>,
+    names: Map<number, { productName: string; unit: string }> = new Map(),
   ) {
     if (!items.length) throw new BadRequestException('Đơn phải có ít nhất một món');
     const ids = [...new Set(items.map((i) => i.productId))];
@@ -207,7 +208,9 @@ export class OrdersService {
         snap = { unitPrice: r.price, unitProfit: r.profit };
       }
       const t = lineTotals({ qty: it.qty, ...snap });
-      return { productId: p.id, qty: new Prisma.Decimal(it.qty), ...snap, amount: t.amount, profit: t.profit };
+      // Món đã có trong đơn giữ tên/đơn vị đã lưu (kể cả khi giá bị lấy lại); món mới lấy theo món hiện tại.
+      const name = names.get(p.id) ?? { productName: p.name, unit: p.unit };
+      return { productId: p.id, ...name, qty: new Prisma.Decimal(it.qty), ...snap, amount: t.amount, profit: t.profit };
     });
   }
 
@@ -275,7 +278,8 @@ export class OrdersService {
       const keep = new Map(
         keepPrices ? before.items.map((i) => [i.productId, { unitPrice: i.unitPrice, unitProfit: i.unitProfit }]) : [],
       );
-      const items = await this.buildItems(tx, dto.items, dto.date, customer.priceTier as PriceTier, keep);
+      const names = new Map(before.items.map((i) => [i.productId, { productName: i.productName, unit: i.unit }]));
+      const items = await this.buildItems(tx, dto.items, dto.date, customer.priceTier as PriceTier, keep, names);
       // Trường không gửi lên thì giữ giá trị cũ; gửi null là xoá.
       const keepOr = <T>(v: T | undefined, old: T) => (v === undefined ? old : v);
       const addr = await cleanAddress(this.prisma, keepOr(dto.locationCode, before.locationCode), keepOr(dto.room, before.room));

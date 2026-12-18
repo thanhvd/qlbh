@@ -36,6 +36,7 @@ export class PrepController {
     ]);
     const slots = [...new Set(orders.map((o) => o.slotMinutes))].sort((a, b) => (a ?? 9999) - (b ?? 9999));
     const products = new Map<number, PrepView['products'][number] & { orderIds: Set<number> }>();
+    // ponytail: gom theo món với tên/đơn vị hiện tại; món đổi đơn vị giữa chừng sẽ cộng lẫn (vd kg với lạng) — gom theo (productId, i.unit) nếu gặp.
     for (const o of orders) {
       for (const i of o.items) {
         let p = products.get(i.productId);

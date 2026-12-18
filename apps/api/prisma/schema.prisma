@@ -158,16 +158,19 @@ model OrderCodeCounter {
 }
 
 model OrderItem {
-  id         Int     @id @default(autoincrement())
-  orderId    Int
-  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId  Int
-  product    Product @relation(fields: [productId], references: [id])
-  qty        Decimal @db.Decimal(10, 3)
-  unitPrice  Int
-  unitProfit Int
-  amount     Int
-  profit     Int
+  id          Int     @id @default(autoincrement())
+  orderId     Int
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   Int
+  product     Product @relation(fields: [productId], references: [id])
+  /// Tên món và đơn vị lúc lưu dòng; không đổi khi sửa/ghép món.
+  productName String
+  unit        String
+  qty         Decimal @db.Decimal(10, 3)
+  unitPrice   Int
+  unitProfit  Int
+  amount      Int
+  profit      Int
 }
 
 model DebtReminder {

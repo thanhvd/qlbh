@@ -135,7 +135,7 @@ db('bill + cấu hình (DB)', () => {
   let bankBefore: unknown;
   let n = 0;
   const make = (qty = 1) =>
-    prisma.order.create({ data: { code: `__T-${++n}`, date, customerId, slotMinutes: 390, total: 10000, items: { create: { productId, qty, unitPrice: 10000, unitProfit: 0, amount: 10000 * qty, profit: 0 } } } });
+    prisma.order.create({ data: { code: `__T-${++n}`, date, customerId, slotMinutes: 390, total: 10000, items: { create: { productId, productName: 'Ztest', unit: 'phần', qty, unitPrice: 10000, unitProfit: 0, amount: 10000 * qty, profit: 0 } } } });
   const codes = async (changed: boolean) => (await ctl.print(D, changed)).bills.map((b) => b.code);
 
   const cleanup = async () => {
