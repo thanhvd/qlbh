@@ -1,13 +1,13 @@
 # Lỗi đã biết (nghi vấn)
 
-29 điểm phát hiện khi đọc code để viết spec trong `openspec/specs/` (12/2026). Đây là nghi vấn từ việc đọc code, chưa chạy thử để xác nhận. Spec ghi đúng hành vi hiện tại, kể cả các hành vi này; khi sửa lỗi, cập nhật spec tương ứng.
+29 điểm phát hiện khi đọc code để viết spec trong `openspec/specs/` (12/2026). Đây là nghi vấn từ việc đọc code, chưa chạy thử để xác nhận. Spec ghi đúng hành vi hiện tại, kể cả các hành vi này; khi sửa lỗi, cập nhật spec tương ứng. Ngày 18/12/2026 đã soát lại theo [doc yêu cầu](https://claude.ai/artifact/PCoGbEfXjqVPR3ysxPbiCr): 10 issue được cập nhật mục "Theo doc yêu cầu", 3 issue đóng (#2, #15, #27). Tính năng còn thiếu so với doc nằm ở issue #31–#40 và `openspec/changes/`.
 
 ## Nghiêm trọng nhất
 
 | # | Lỗi | File | Issue |
 |---|---|---|---|
 | 1 | **Nhập lại từ Google Sheet ghi đè các sửa đổi trong app**. Nhập lại upsert toàn bộ dữ liệu đơn: trạng thái giao/thu, ghi chú, điều chỉnh đã sửa trong app bị thay bằng giá trị trên sheet; dòng món và lần nhắc nợ bị xoá rồi tạo lại. Đơn đã xoá trong app (`deletedAt`) không được đặt lại nên vẫn bị ẩn dù được cập nhật. | `apps/api/src/import/import.controller.ts` | [#1](https://github.com/thanhvd/qlbh/issues/1) |
-| 2 | **Nhập THU NỢ không xét ca: một dòng nợ đánh dấu mọi đơn cùng ngày của khách là đã thu**. Ghép dòng THU NỢ với đơn bỏ qua ca. Một dòng nợ đánh dấu đã thu cho mọi đơn của khách trong ngày đó và chép lần nhắc nợ sang từng đơn, nên số `reminders` bị nhân lên. | `apps/api/src/import/parse.ts`<br>`apps/api/src/import/import.controller.ts` | [#2](https://github.com/thanhvd/qlbh/issues/2) |
+| 2 | ~~**Nhập THU NỢ không xét ca: một dòng nợ đánh dấu mọi đơn cùng ngày của khách là đã thu**. Ghép dòng THU NỢ với đơn bỏ qua ca. Một dòng nợ đánh dấu đã thu cho mọi đơn của khách trong ngày đó và chép lần nhắc nợ sang từng đơn, nên số `reminders` bị nhân lên.~~ _Đã đóng: §10 khoá THU NỢ = ngày|khách|tòa|phòng (không có ca), code làm đúng_ | `apps/api/src/import/parse.ts`<br>`apps/api/src/import/import.controller.ts` | [#2](https://github.com/thanhvd/qlbh/issues/2) |
 | 3 | **POST /debts/pay không chạy trong transaction**. Gọi `setStatus` lần lượt cho từng đơn mà không bọc transaction. Một đơn lỗi thì lô thu nợ bị thu dở dang. | `apps/api/src/orders/orders.controller.ts`<br>`apps/api/src/orders/orders.service.ts` | [#3](https://github.com/thanhvd/qlbh/issues/3) |
 | 4 | **POST /debts/message tính cả đơn đã thu**. Chỉ loại đơn đã huỷ, nên đơn đã thu vẫn bị +1 lần nhắc và vẫn cộng vào tổng tiền trong tin nhắn. `/debts/remind` cũng không kiểm tra đơn còn nợ hay không. | `apps/api/src/orders/orders.controller.ts`<br>`apps/api/src/orders/orders.service.ts` | [#4](https://github.com/thanhvd/qlbh/issues/4) |
 | 5 | **Admin không mở khoá được tài khoản bị khoá; đặt PIN mới không đăng xuất phiên cũ**. `POST /config/users` đặt PIN mới nhưng không reset `failedLogins`/`lockedUntil` và không xoá các phiên đang có của người dùng đó. Admin không có cách nào mở khoá tài khoản. | `apps/api/src/config/config.controller.ts`<br>`apps/api/src/auth/auth.controller.ts` | [#5](https://github.com/thanhvd/qlbh/issues/5) |
@@ -35,8 +35,8 @@
 | # | Lỗi | File | Issue |
 |---|---|---|---|
 | 14 | **Thông báo khi tài khoản bị khoá làm lộ SĐT có tồn tại**. Tài khoản bị khoá nhận thông báo "thử lại sau N phút", khác với thông báo sai PIN, nên người ngoài biết được SĐT đó có trong hệ thống. | `apps/api/src/auth/auth.controller.ts` | [#14](https://github.com/thanhvd/qlbh/issues/14) |
-| 15 | **Người ship gọi được GET /products, /config, /config/closed-days**. Các endpoint này không có `@Roles`, nên người ship đọc được danh mục và cấu hình (lãi vẫn bị ẩn). README chỉ nhắc `GET /config`. | `apps/api/src/catalog/catalog.controller.ts`<br>`apps/api/src/config/config.controller.ts` | [#15](https://github.com/thanhvd/qlbh/issues/15) |
-| 16 | **Socket chỉ xác thực lúc bắt tay và gửi sự kiện cho mọi client**. Kết nối vẫn mở sau khi phiên hết hạn hoặc người dùng bị vô hiệu hoá. Mọi sự kiện gửi tới mọi client, kể cả người ship (payload không chứa dữ liệu). | `apps/api/src/common/events.gateway.ts` | [#16](https://github.com/thanhvd/qlbh/issues/16) |
+| 15 | ~~**Người ship gọi được GET /products, /config, /config/closed-days**. Các endpoint này không có `@Roles`, nên người ship đọc được danh mục và cấu hình (lãi vẫn bị ẩn). README chỉ nhắc `GET /config`.~~ _Đã đóng: §2 chỉ cấm ship xem đơn người khác và lãi; lãi đã bị ẩn_ | `apps/api/src/catalog/catalog.controller.ts`<br>`apps/api/src/config/config.controller.ts` | [#15](https://github.com/thanhvd/qlbh/issues/15) |
+| 16 | **Socket chỉ xác thực lúc bắt tay: kết nối vẫn nhận sự kiện sau khi phiên hết hạn hoặc người dùng bị vô hiệu hoá**. Kết nối vẫn mở sau khi phiên hết hạn hoặc người dùng bị vô hiệu hoá. Mọi sự kiện gửi tới mọi client, kể cả người ship (payload không chứa dữ liệu). | `apps/api/src/common/events.gateway.ts` | [#16](https://github.com/thanhvd/qlbh/issues/16) |
 
 ## Xếp ship
 
@@ -57,11 +57,11 @@
 | 24 | **POST /config/users không phát sự kiện realtime**. Mọi thao tác ghi cấu hình khác đều phát sự kiện `config`, riêng tạo/sửa người dùng thì không. | `apps/api/src/config/config.controller.ts` | [#24](https://github.com/thanhvd/qlbh/issues/24) |
 | 25 | **POST /customers không trim tên khách**. Tạo khách từ màn Khách hàng không trim `name`, trong khi tạo khách mới từ form đơn thì có. | `apps/api/src/customers/customers.controller.ts` | [#25](https://github.com/thanhvd/qlbh/issues/25) |
 | 26 | **Gộp khách bỏ mất tòa, phòng, ghi chú của khách bị gộp**. Gộp khách chỉ giữ tòa, phòng, ghi chú của khách được giữ lại; chỉ SĐT được lấy từ khách bị gộp nếu khách giữ lại chưa có. | `apps/api/src/customers/customers.controller.ts` | [#26](https://github.com/thanhvd/qlbh/issues/26) |
-| 27 | **Web chưa có màn hình xem nhật ký audit**. Nhật ký chỉ xem được qua `GET /api/config/audit`, không có màn hình trên web. | `apps/web/src/pages/Settings.tsx` | [#27](https://github.com/thanhvd/qlbh/issues/27) |
+| 27 | ~~**Web chưa có màn hình xem nhật ký audit**. Nhật ký chỉ xem được qua `GET /api/config/audit`, không có màn hình trên web.~~ _Đã đóng: §2/§4/§11 chỉ yêu cầu ghi lịch sử, không có màn xem audit_ | `apps/web/src/pages/Settings.tsx` | [#27](https://github.com/thanhvd/qlbh/issues/27) |
 
 ## Chuẩn bị và báo cáo
 
 | # | Lỗi | File | Issue |
 |---|---|---|---|
-| 28 | **Danh sách giao ở màn Chuẩn bị sắp người ship theo id, "Lượt N" là lượt cả ngày**. Trong một lượt, người ship được sắp theo `shipperId` (màn Xếp ship sắp theo ưu tiên). "Lượt N" dùng số lượt của cả ngày, không phải lượt của riêng người ship. | `apps/api/src/prep/prep.controller.ts`<br>`apps/web/src/pages/Prep.tsx` | [#28](https://github.com/thanhvd/qlbh/issues/28) |
+| 28 | **Màn Chuẩn bị: bill in xếp theo lượt chung thay vì theo người ship; trong lượt sắp người ship theo id**. Trong một lượt, người ship được sắp theo `shipperId` (màn Xếp ship sắp theo ưu tiên). "Lượt N" dùng số lượt của cả ngày, không phải lượt của riêng người ship. | `apps/api/src/prep/prep.controller.ts`<br>`apps/web/src/pages/Prep.tsx` | [#28](https://github.com/thanhvd/qlbh/issues/28) |
 | 29 | **Báo cáo: "Đặt gần nhất" tính cả đơn huỷ; số liệu theo người ship có thể cũ**. "Đặt gần nhất" tính cả đơn đã huỷ. Số đơn và số phút theo người ship lấy từ tóm tắt phương án lưu lúc xếp ship, nên bị cũ nếu đơn thay đổi sau lần xếp cuối. | `apps/api/src/reports/reports.controller.ts` | [#29](https://github.com/thanhvd/qlbh/issues/29) |
