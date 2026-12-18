@@ -225,9 +225,9 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 8 kết quả | Giờ dự kiến đến = ca mở lượt + lũy kế | Đúng | `dispatch` | `eta`, hiện "~6h35" trên màn Xếp ship và Tuyến của tôi; đơn chưa có ca không có giờ dự kiến |
 | 8 sửa tay | Kéo-thả giữa người ship / đổi thứ tự; đơn sửa tay được ghim | Đúng | `dispatch` | `POST /dispatch/:date/move`, menu ↑/↓ và "Bỏ ghim"; nút ↓ không bị khoá ở vị trí cuối (#21); ghim bỏ qua ngày nghỉ (#20) |
 | 8 sửa tay | Nút "Xếp lại" và "Chốt & gửi" đẩy tuyến tới người ship | Đúng | `dispatch` | Người ship chỉ thấy tuyến sau khi chốt (`/mine`); lỗi liên quan #17, #19 |
-| 8 sửa tay | Ghi kết quả tự động và kết quả cuối để đo tỉ lệ trùng | Một phần | `dispatch` | Chỉ lưu người ship do thuật toán chọn (`autoShipperId`) và `matchRate`; không lưu thứ tự tự động; mỗi lần lưu thay hết điểm giao, không giữ lịch sử phiên bản |
+| 8 sửa tay | Ghi kết quả tự động và kết quả cuối để đo tỉ lệ trùng | Đúng | `dispatch` | Mỗi điểm giao lưu `autoShipperId` + `autoLabel`; bảng `DispatchSnapshot` lưu bản chụp mỗi phiên bản và lúc chốt (`GET /dispatch/:date/history`); `GET /dispatch/match-stats` đếm trùng người ship/nhãn theo ngày (chưa có màn hình) |
 | 8 kiểm thử | Ngày 20/11 khớp 16/16 với cột I, My My → Thành (5.1) | Khác | `dispatch` | Test `dispatch-20-11.test.ts` khớp 23/23 trên dữ liệu đã chuẩn hoá, không có My My (đã chốt trong README) |
-| 8 kiểm thử | Giống hệt công thức XẾP SHIP với mọi ngày đã có dữ liệu | Một phần | `dispatch` | Chỉ có ca kiểm thử dữ liệu thật ngày 20/11; chưa đối chiếu các ngày khác |
+| 8 kiểm thử | Giống hệt công thức XẾP SHIP với mọi ngày đã có dữ liệu | Đúng | `dispatch` | `dispatch-real-days.test.ts` khớp 41/41 ngày (21/10 → 11/12, đọc từ bản sao sheet); 04/12 bỏ vì chính công thức sheet không xếp ngày 1 đơn (`fixtures/xep-ship/README.md`) |
 | 8 bill | Khổ A4 dọc, 10 bill/trang (2×5), viền nét đứt; ô dư in bill trống | Một phần | `prep` | "In nhãn túi" có lưới 2 cột, viền đứt, hàng cao 54mm; không in bill trống vào ô dư |
 | 8 bill | Sắp theo người ship rồi lượt.đơn để chia cho từng người | Khác | `prep` | Nhãn in theo thứ tự danh sách giao: lượt cả ngày → id người ship → thứ tự |
 | 8 bill | Không nền đặc, chữ đen nền trắng, font đủ dấu | Đúng | `prep` | Nhãn nền trắng, viền đứt |

@@ -1,0 +1,72 @@
+{
+  "date": "2026-11-09",
+  "shippers": [
+    {
+      "id": 1,
+      "name": "Thành",
+      "priority": 1,
+      "acceptBefore": null,
+      "acceptFrom": null
+    },
+    {
+      "id": 2,
+      "name": "Phượng",
+      "priority": 2,
+      "acceptBefore": null,
+      "acceptFrom": null
+    }
+  ],
+  "settings": {
+    "mergeWindow": 15,
+    "sameBuildingDiscount": 5,
+    "minMinutes": 2,
+    "returnHome": 5,
+    "defaultMinutes": 20,
+    "maxConcurrent": 2,
+    "maxPerTrip": 50
+  },
+  "locations": [
+    {
+      "code": "H1",
+      "minutes": 20,
+      "far": true
+    },
+    {
+      "code": "H2",
+      "minutes": 10,
+      "far": true
+    },
+    {
+      "code": "H31",
+      "minutes": 10,
+      "far": false
+    },
+    {
+      "code": "H32",
+      "minutes": 5,
+      "far": false
+    },
+    {
+      "code": "H4",
+      "minutes": 15,
+      "far": true
+    }
+  ],
+  "stops": [
+    {"customer":"K1","slot":null,"location":"H31","room":"1414","expected":["Phượng (1.4)",5,30]},
+    {"customer":"K2","slot":null,"location":"H31","room":"1014","expected":["Phượng (1.3)",10,25]},
+    {"customer":"K3","slot":null,"location":"H2","room":"610","expected":["Thành (1.3)",10,17]},
+    {"customer":"K4","slot":null,"location":"H4","room":"709","expected":["Thành (1.6)",15,47]},
+    {"customer":"K5","slot":null,"location":"H32","room":"615","expected":["Thành (1.1)",5,5]},
+    {"customer":"K6","slot":null,"location":"H31","room":"1404","expected":["Thành (1.4)",10,27]},
+    {"customer":"K7","slot":null,"location":"H4","room":"1911","expected":["Thành (1.7)",10,57]},
+    {"customer":"K8","slot":null,"location":"H32","room":"2907","expected":["Thành (1.2)",2,7]},
+    {"customer":"K9","slot":null,"location":"H31","room":"2024","expected":["Thành (1.5)",5,32]},
+    {"customer":"K10","slot":null,"location":"H32","room":"625","expected":["Phượng (1.1)",5,5]},
+    {"customer":"K11","slot":null,"location":"H2","room":"28A08","expected":["Phượng (1.2)",10,15]},
+    {"customer":"K12","slot":null,"location":"H1","room":"2116","expected":["Thành (1.8)",20,77]},
+    {"customer":"K13","slot":null,"location":"Nhà thuốc Y Cao","room":null,"expected":["Phượng (1.6)",20,55]},
+    {"customer":"K14","slot":null,"location":"SA28","room":null,"expected":["Phượng (1.7)",20,75]},
+    {"customer":"K15","slot":null,"location":"H31","room":"2802","expected":["Phượng (1.5)",5,35]}
+  ]
+}

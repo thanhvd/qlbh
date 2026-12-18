@@ -19,7 +19,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { DispatchPlanView, DispatchStopView, formatVnd, OrderView, slotLabel } from '@qlbh/shared';
+import { DispatchPlanView, DispatchSettings, DispatchStopView, formatVnd, OrderView, slotLabel } from '@qlbh/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errMsg, isAdmin, useDay, useMe } from '../api';
@@ -264,6 +264,7 @@ export function DispatchPage() {
           </MenuItem>,
           <MenuItem
             key="down"
+            disabled={menu.s.seq >= stopsBy(menu.s.trip, menu.s.shipperId).length}
             onClick={() => {
               move(menu.s.orderId, menu.s.shipperId!, menu.s.seq + 1);
               setMenu(null);
@@ -303,7 +304,11 @@ export function DispatchPage() {
           <Button
             variant="contained"
             onClick={() => {
-              post('run', { overrides: runDlg }, 'Đã xếp ship');
+              // Chỉ gửi giá trị khác cấu hình chung làm ghi đè của ngày; còn lại luôn theo cấu hình chung (#18).
+              const overrides = Object.fromEntries(
+                Object.entries(runDlg!).filter(([k, v]) => v !== config?.dispatch[k as keyof DispatchSettings]),
+              );
+              post('run', { overrides }, 'Đã xếp ship');
               setRunDlg(null);
             }}
           >

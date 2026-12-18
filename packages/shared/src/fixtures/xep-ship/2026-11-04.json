@@ -1,0 +1,64 @@
+{
+  "date": "2026-11-04",
+  "shippers": [
+    {
+      "id": 1,
+      "name": "Thành",
+      "priority": 1,
+      "acceptBefore": null,
+      "acceptFrom": null
+    },
+    {
+      "id": 2,
+      "name": "Phượng",
+      "priority": 2,
+      "acceptBefore": null,
+      "acceptFrom": null
+    }
+  ],
+  "settings": {
+    "mergeWindow": 15,
+    "sameBuildingDiscount": 5,
+    "minMinutes": 2,
+    "returnHome": 5,
+    "defaultMinutes": 20,
+    "maxConcurrent": 2,
+    "maxPerTrip": 50
+  },
+  "locations": [
+    {
+      "code": "H1",
+      "minutes": 20,
+      "far": true
+    },
+    {
+      "code": "H2",
+      "minutes": 10,
+      "far": true
+    },
+    {
+      "code": "H31",
+      "minutes": 10,
+      "far": false
+    },
+    {
+      "code": "H32",
+      "minutes": 5,
+      "far": false
+    },
+    {
+      "code": "H4",
+      "minutes": 15,
+      "far": true
+    }
+  ],
+  "stops": [
+    {"customer":"K1","slot":null,"location":"CTY K","room":null,"expected":["Thành (1.2)",20,25]},
+    {"customer":"K2","slot":null,"location":"CTY K","room":null,"expected":["Thành (1.3)",15,40]},
+    {"customer":"K3","slot":null,"location":"CTY K","room":null,"expected":["Phượng (1.1)",20,20]},
+    {"customer":"K4","slot":null,"location":"CTY K","room":null,"expected":["Phượng (1.2)",15,35]},
+    {"customer":"K5","slot":null,"location":"CTY K","room":null,"expected":["Thành (1.4)",15,55]},
+    {"customer":"K6","slot":null,"location":"H1","room":"2310","expected":["Phượng (1.3)",20,55]},
+    {"customer":"K7","slot":null,"location":"H32","room":"3105","expected":["Thành (1.1)",5,5]}
+  ]
+}

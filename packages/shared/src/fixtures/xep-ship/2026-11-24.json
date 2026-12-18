@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-24",
+  "shippers": [
+    {
+      "id": 1,
+      "name": "Thành",
+      "priority": 1,
+      "acceptBefore": null,
+      "acceptFrom": null
+    },
+    {
+      "id": 2,
+      "name": "Phượng",
+      "priority": 2,
+      "acceptBefore": null,
+      "acceptFrom": null
+    }
+  ],
+  "settings": {
+    "mergeWindow": 15,
+    "sameBuildingDiscount": 5,
+    "minMinutes": 2,
+    "returnHome": 5,
+    "defaultMinutes": 20,
+    "maxConcurrent": 2,
+    "maxPerTrip": 50
+  },
+  "locations": [
+    {
+      "code": "H1",
+      "minutes": 20,
+      "far": true
+    },
+    {
+      "code": "H2",
+      "minutes": 10,
+      "far": true
+    },
+    {
+      "code": "H31",
+      "minutes": 10,
+      "far": false
+    },
+    {
+      "code": "H32",
+      "minutes": 5,
+      "far": false
+    },
+    {
+      "code": "H4",
+      "minutes": 15,
+      "far": true
+    }
+  ],
+  "stops": [
+    {"customer":"K1","slot":510,"location":"H2","room":"2003","expected":["Thành (3.1)",10,10]},
+    {"customer":"K2","slot":480,"location":"H2","room":"1208","expected":["Thành (2.1)",10,10]},
+    {"customer":"K3","slot":420,"location":"H1","room":"2805","expected":["Thành (1.1)",20,20]},
+    {"customer":"K4","slot":540,"location":"Romance Coffee","room":null,"expected":["Thành (4.1)",20,20]},
+    {"customer":"K5","slot":null,"location":"H2","room":"2208","expected":["Thành (5.2)",5,15]},
+    {"customer":"K6","slot":null,"location":"H32","room":"911B","expected":["Phượng (1.2)",2,7]},
+    {"customer":"K7","slot":null,"location":"H32","room":"1511B","expected":["Phượng (1.3)",2,9]},
+    {"customer":"K8","slot":null,"location":"H31","room":"2922","expected":["Phượng (1.5)",10,21]},
+    {"customer":"K9","slot":null,"location":"H32","room":"705","expected":["Phượng (1.1)",5,5]},
+    {"customer":"K10","slot":null,"location":"H32","room":"3109","expected":["Phượng (1.4)",2,11]},
+    {"customer":"K11","slot":null,"location":"H2","room":"2201","expected":["Thành (5.1)",10,10]}
+  ]
+}

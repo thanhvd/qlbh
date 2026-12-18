@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-17",
+  "shippers": [
+    {
+      "id": 1,
+      "name": "Thành",
+      "priority": 1,
+      "acceptBefore": null,
+      "acceptFrom": null
+    },
+    {
+      "id": 2,
+      "name": "Phượng",
+      "priority": 2,
+      "acceptBefore": null,
+      "acceptFrom": null
+    }
+  ],
+  "settings": {
+    "mergeWindow": 15,
+    "sameBuildingDiscount": 5,
+    "minMinutes": 2,
+    "returnHome": 5,
+    "defaultMinutes": 20,
+    "maxConcurrent": 2,
+    "maxPerTrip": 50
+  },
+  "locations": [
+    {
+      "code": "H1",
+      "minutes": 20,
+      "far": true
+    },
+    {
+      "code": "H2",
+      "minutes": 10,
+      "far": true
+    },
+    {
+      "code": "H31",
+      "minutes": 10,
+      "far": false
+    },
+    {
+      "code": "H32",
+      "minutes": 5,
+      "far": false
+    },
+    {
+      "code": "H4",
+      "minutes": 15,
+      "far": true
+    }
+  ],
+  "stops": [
+    {"customer":"K1","slot":null,"location":"H31","room":"1424","expected":["Thành (1.2)",10,20]},
+    {"customer":"K2","slot":null,"location":"H4","room":"11B07","expected":["Thành (1.3)",15,35]},
+    {"customer":"K3","slot":null,"location":"H1","room":"1607","expected":["Phượng (1.2)",20,40]},
+    {"customer":"K4","slot":null,"location":"SA37","room":"Trường Việt Nhật","expected":["Phượng (1.3)",20,60]},
+    {"customer":"K5","slot":null,"location":"H2","room":"605","expected":["Thành (1.1)",10,10]},
+    {"customer":"K6","slot":null,"location":"H4","room":"806","expected":["Thành (1.4)",10,45]},
+    {"customer":"K7","slot":null,"location":null,"room":null,"expected":["Thành (1.5)",20,65]},
+    {"customer":"K8","slot":null,"location":"Em Đức An Khánh","room":null,"expected":["Phượng (1.1)",20,20]}
+  ]
+}

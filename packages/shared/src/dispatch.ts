@@ -1,5 +1,3 @@
-import { compareRoom } from './text';
-
 /** Tham số xếp ship (sheet XẾP SHIP B7:B13). */
 export interface DispatchSettings {
   mergeWindow: number; // gộp ca (phút)
@@ -89,6 +87,9 @@ export interface DispatchResult {
 
 const UNSLOTTED = 24 * 60;
 
+/** Như công thức XẾP SHIP: so phòng theo số nguyên đầu tiên trong chuỗi ("28A06" → 28, "KidsViet" → 0); bằng nhau giữ thứ tự nhập. */
+const roomKey = (room: string | null) => Number(/\d+/.exec(room ?? '')?.[0] ?? 0);
+
 /** Giống công thức XẾP SHIP: người có giới hạn giờ không nhận đơn chưa có ca. */
 export function shipperAccepts(s: Pick<DispatchShipper, 'acceptBefore' | 'acceptFrom'>, slot: number | null): boolean {
   if (s.acceptBefore == null && s.acceptFrom == null) return true;
@@ -96,6 +97,7 @@ export function shipperAccepts(s: Pick<DispatchShipper, 'acceptBefore' | 'accept
   return (s.acceptBefore != null && slot < s.acceptBefore) || (s.acceptFrom != null && slot >= s.acceptFrom);
 }
 
+/** `orders` theo thứ tự nhập (id tăng dần) — các đơn trùng tòa, ca, số phòng giữ thứ tự này. */
 export function dispatch(input: {
   orders: DispatchOrder[];
   locations: DispatchLocation[];
@@ -173,7 +175,7 @@ export function dispatch(input: {
           groupCost(b) - groupCost(a) ||
           la.code.localeCompare(lb.code) ||
           (a.slotMinutes ?? UNSLOTTED) - (b.slotMinutes ?? UNSLOTTED) ||
-          compareRoom(a.room, b.room)
+          roomKey(a.room) - roomKey(b.room)
         );
       });
 
@@ -227,7 +229,7 @@ export function dispatch(input: {
           la.minutes - lb.minutes ||
           la.code.localeCompare(lb.code) ||
           (a.slotMinutes ?? UNSLOTTED) - (b.slotMinutes ?? UNSLOTTED) ||
-          compareRoom(a.room, b.room)
+          roomKey(a.room) - roomKey(b.room)
         );
       });
       // Vị trí sửa tay.
@@ -293,4 +295,45 @@ export function dispatch(input: {
     });
 
   return { trips, stops, summary };
+}
+
+/** Một điểm giao trong bản chụp phương án (lịch sử phiên bản). */
+export interface DispatchSnapshotStop {
+  orderId: number;
+  shipperId: number | null;
+  label: string;
+  autoShipperId: number | null;
+  autoLabel: string | null;
+  manual: boolean;
+}
+
+export interface MatchStatsRow {
+  date: string;
+  stops: number; // điểm giao có kết quả tự động
+  sameShipper: number;
+  sameLabel: number;
+}
+
+/**
+ * Tỉ lệ trùng kết quả tự động / kết quả lúc chốt: mỗi ngày lấy bản `final` cuối cùng trong `snapshots`
+ * (truyền theo thứ tự ghi, cũ trước); chỉ đếm điểm giao có `autoShipperId`.
+ */
+export function matchStats(
+  snapshots: { date: string; kind: string; stops: DispatchSnapshotStop[] }[],
+): { days: MatchStatsRow[]; total: Omit<MatchStatsRow, 'date'> } {
+  const last = new Map<string, DispatchSnapshotStop[]>();
+  for (const s of snapshots) if (s.kind === 'final') last.set(s.date, s.stops);
+  const days = [...last]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, stops]) => {
+      const auto = stops.filter((s) => s.autoShipperId != null);
+      return {
+        date,
+        stops: auto.length,
+        sameShipper: auto.filter((s) => s.shipperId === s.autoShipperId).length,
+        sameLabel: auto.filter((s) => s.label === s.autoLabel).length,
+      };
+    });
+  const sum = (k: 'stops' | 'sameShipper' | 'sameLabel') => days.reduce((n, d) => n + d[k], 0);
+  return { days, total: { stops: sum('stops'), sameShipper: sum('sameShipper'), sameLabel: sum('sameLabel') } };
 }

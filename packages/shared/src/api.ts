@@ -1,7 +1,7 @@
 // Kiểu dữ liệu response của API, dùng chung cho apps/api và apps/web.
 // Các trường lãi (profit, unitProfit, profitPct) bị API xoá với người không phải admin.
 import type { DebtColor, DebtStatus, DeliveryStatus } from './debt';
-import type { DispatchSettings, DispatchStop, DispatchTrip, ShipperSummary } from './dispatch';
+import type { DispatchSettings, DispatchSnapshotStop, DispatchStop, DispatchTrip, ShipperSummary } from './dispatch';
 import type { PriceTier } from './money';
 
 export type Role = 'admin' | 'entry' | 'shipper';
@@ -163,6 +163,7 @@ export interface DaySummary {
 
 export interface DispatchStopView extends DispatchStop {
   autoShipperId: number | null;
+  autoLabel: string | null; // nhãn do thuật toán gán lần xếp tự động
   pinnedSeq: number | null;
 }
 
@@ -175,6 +176,17 @@ export interface DispatchPlanView {
   summary: ShipperSummary[];
   stops: DispatchStopView[];
   matchRate: number | null; // tỉ lệ đơn giữ nguyên kết quả tự động
+}
+
+/** Bản chụp phương án: mỗi lần tăng phiên bản (`auto` = Xếp lại, `manual` = kéo-thả) và mỗi lần Chốt & gửi (`final`). */
+export interface DispatchSnapshotView {
+  id: number;
+  date: string;
+  version: number;
+  kind: 'auto' | 'manual' | 'final';
+  at: string;
+  userId: number | null;
+  stops: DispatchSnapshotStop[];
 }
 
 export interface PrepView {

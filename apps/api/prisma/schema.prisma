@@ -211,6 +211,7 @@ model DispatchPlan {
   version     Int            @default(1)
   status      String         @default("draft") // draft | final
   settings    Json
+  overrides   Json? // ghi đè tham số riêng ngày này (chỉ các trường admin nhập); settings = cấu hình chung + overrides
   trips       Json
   summary     Json
   createdById Int?
@@ -226,6 +227,7 @@ model DispatchStop {
   order         Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   shipperId     Int?
   autoShipperId Int?
+  autoLabel     String? // nhãn do thuật toán gán ở lần xếp tự động
   trip          Int
   shipperTrip   Int
   seq           Int
@@ -239,6 +241,19 @@ model DispatchStop {
   label         String
 
   @@index([planId])
+}
+
+/// Bản chụp phương án mỗi lần tăng phiên bản (auto | manual) và mỗi lần chốt (final), không sửa/xoá.
+model DispatchSnapshot {
+  id      Int      @id @default(autoincrement())
+  date    DateTime @db.Date
+  version Int
+  kind    String // auto | manual | final
+  at      DateTime @default(now())
+  userId  Int?
+  stops   Json // DispatchSnapshotStop[]
+
+  @@index([date])
 }
 
 /// Nội dung bill đã in gần nhất của mỗi đơn, để in lại chỉ đơn mới/đã sửa.

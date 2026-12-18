@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-13",
+  "shippers": [
+    {
+      "id": 1,
+      "name": "Thành",
+      "priority": 1,
+      "acceptBefore": null,
+      "acceptFrom": null
+    },
+    {
+      "id": 2,
+      "name": "Phượng",
+      "priority": 2,
+      "acceptBefore": null,
+      "acceptFrom": null
+    }
+  ],
+  "settings": {
+    "mergeWindow": 15,
+    "sameBuildingDiscount": 5,
+    "minMinutes": 2,
+    "returnHome": 5,
+    "defaultMinutes": 20,
+    "maxConcurrent": 2,
+    "maxPerTrip": 50
+  },
+  "locations": [
+    {
+      "code": "H1",
+      "minutes": 20,
+      "far": true
+    },
+    {
+      "code": "H2",
+      "minutes": 10,
+      "far": true
+    },
+    {
+      "code": "H31",
+      "minutes": 10,
+      "far": false
+    },
+    {
+      "code": "H32",
+      "minutes": 5,
+      "far": false
+    },
+    {
+      "code": "H4",
+      "minutes": 15,
+      "far": true
+    }
+  ],
+  "stops": [
+    {"customer":"K1","slot":null,"location":"H1","room":"2512B","expected":["Phượng (3.6)",15,75]},
+    {"customer":"K2","slot":null,"location":"H1","room":"604","expected":["Thành (4.4)",15,42]},
+    {"customer":"K3","slot":375,"location":"H2","room":"1702","expected":["Thành (1.2)",10,15]},
+    {"customer":"K4","slot":null,"location":"H2","room":"2605","expected":["Phượng (3.3)",5,20]},
+    {"customer":"K5","slot":null,"location":"H2","room":"2601","expected":["Phượng (3.2)",10,15]},
+    {"customer":"K6","slot":375,"location":"H31","room":"1518","expected":["Phượng (1.1)",10,10]},
+    {"customer":"K7","slot":390,"location":"H31","room":"3312","expected":["Thành (2.3)",5,20]},
+    {"customer":"K8","slot":390,"location":"H31","room":"2122","expected":["Thành (2.1)",10,10]},
+    {"customer":"K9","slot":390,"location":"H31","room":"2904","expected":["Thành (2.2)",5,15]},
+    {"customer":"K10","slot":360,"location":"H32","room":"503","expected":["Thành (1.1)",5,5]},
+    {"customer":"K11","slot":null,"location":"H32","room":"1825","expected":["Thành (4.1)",5,5]},
+    {"customer":"K12","slot":null,"location":"H32","room":"2611B","expected":["Thành (4.2)",2,7]},
+    {"customer":"K13","slot":390,"location":"H32","room":"1609","expected":["Phượng (2.1)",5,5]},
+    {"customer":"K14","slot":null,"location":"H1","room":"1015","expected":["Phượng (3.5)",20,60]},
+    {"customer":"K15","slot":null,"location":"H32","room":"2319","expected":["Phượng (3.1)",5,5]},
+    {"customer":"K16","slot":null,"location":"SD02","room":null,"expected":["Thành (4.6)",20,77]},
+    {"customer":"K17","slot":420,"location":"H32","room":"1515","expected":["Thành (3.1)",5,5]},
+    {"customer":"K18","slot":null,"location":null,"room":null,"expected":["Phượng (3.4)",20,40]},
+    {"customer":"K19","slot":null,"location":"H1","room":"2709","expected":["Thành (4.5)",15,57]},
+    {"customer":"K20","slot":null,"location":"H1","room":"11a12b","expected":["Thành (4.3)",20,27]}
+  ]
+}

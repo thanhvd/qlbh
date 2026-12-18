@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dispatch, DispatchLocation, DispatchOrder, DispatchShipper, shipperAccepts } from './dispatch';
+import { dispatch, DispatchLocation, DispatchOrder, DispatchShipper, matchStats, shipperAccepts } from './dispatch';
 
 const LOCS: DispatchLocation[] = [
   { code: 'H1', minutes: 20, far: true },
@@ -101,5 +101,39 @@ describe('dispatch', () => {
   it('tòa chưa khai báo dùng 20 phút, Xa', () => {
     const res = dispatch({ orders: [o(1, 360, 'SA01', '')], locations: LOCS, shippers: SHIPPERS });
     expect(res.stops[0]).toMatchObject({ shipperId: 1, minutes: 20 });
+  });
+});
+
+describe('matchStats', () => {
+  const st = (orderId: number, shipperId: number, label: string, autoLabel: string | null, autoShipperId: number | null = shipperId) => ({
+    orderId,
+    shipperId,
+    label,
+    autoShipperId,
+    autoLabel,
+    manual: false,
+  });
+  const auto = [st(1, 1, 'Thành (1.1)', 'Thành (1.1)'), st(2, 1, 'Thành (1.2)', 'Thành (1.2)'), st(3, 2, 'Phượng (1.1)', 'Phượng (1.1)'), st(4, 2, 'Phượng (1.2)', 'Phượng (1.2)')];
+  const swapped = [st(1, 1, 'Thành (1.2)', 'Thành (1.1)'), st(2, 1, 'Thành (1.1)', 'Thành (1.2)'), auto[2], auto[3]];
+
+  it('đổi thứ tự hai đơn rồi chốt: 4 điểm giao, 4 trùng người, 2 trùng nhãn; lấy bản final cuối của ngày', () => {
+    const r = matchStats([
+      { date: '2026-11-20', kind: 'auto', stops: auto },
+      { date: '2026-11-20', kind: 'final', stops: auto },
+      { date: '2026-11-20', kind: 'manual', stops: swapped },
+      { date: '2026-11-20', kind: 'final', stops: [...swapped, st(5, 2, 'Phượng (1.3)', null, null)] },
+    ]);
+    expect(r.days).toEqual([{ date: '2026-11-20', stops: 4, sameShipper: 4, sameLabel: 2 }]);
+    expect(r.total).toEqual({ stops: 4, sameShipper: 4, sameLabel: 2 });
+  });
+
+  it('ngày chưa chốt không có dòng; tổng cộng các ngày', () => {
+    const r = matchStats([
+      { date: '2026-11-21', kind: 'auto', stops: auto },
+      { date: '2026-11-22', kind: 'final', stops: auto },
+      { date: '2026-11-20', kind: 'final', stops: [st(1, 2, 'Phượng (1.1)', 'Thành (1.1)', 1)] },
+    ]);
+    expect(r.days.map((d) => d.date)).toEqual(['2026-11-20', '2026-11-22']);
+    expect(r.total).toEqual({ stops: 5, sameShipper: 4, sameLabel: 4 });
   });
 });
