@@ -7,7 +7,6 @@ import {
   formatDate,
   ReportRow,
   ReportView,
-  ShipperSummary,
   slotLabel,
   todayVN,
 } from '@qlbh/shared';
@@ -75,12 +74,11 @@ export class ReportsService {
 
   async report(from: string, to: string): Promise<ReportView> {
     const len = daysBetween(from, to) + 1;
-    const [rows, prevRows, lastOrders, owing, plans, shippers] = await Promise.all([
+    const [rows, prevRows, lastOrders, owing, shippers] = await Promise.all([
       this.load(from, to),
       this.load(addDays(from, -len), addDays(from, -1)),
-      this.prisma.order.groupBy({ by: ['customerId'], where: { deletedAt: null }, _max: { date: true } }),
+      this.prisma.order.groupBy({ by: ['customerId'], where: { deletedAt: null, deliveryStatus: { not: 'cancelled' } }, _max: { date: true } }),
       this.orders.debts('owing'),
-      this.prisma.dispatchPlan.findMany({ where: { date: { gte: toDate(from), lte: toDate(to) } } }),
       this.prisma.shipper.findMany(),
     ]);
     const k = this.kpi(rows);
@@ -114,23 +112,22 @@ export class ReportsService {
       }
     }
 
-    // Theo người ship: từ tóm tắt các lần xếp ship + tiền mặt thu khi giao.
+    // Theo người ship: tính trực tiếp từ các đơn còn hiệu lực (chưa huỷ/xoá) và điểm giao hiện tại,
+    // không dùng tóm tắt lưu lúc xếp ship (sẽ cũ nếu đơn đổi sau lần xếp cuối).
+    // Số phút = tổng phút giao các điểm (chưa gồm thời gian quay về).
     const byShipper = new Map<string, Acc>();
-    for (const p of plans) {
-      for (const s of p.summary as unknown as ShipperSummary[]) {
-        const name = shippers.find((x) => x.id === s.shipperId)?.name ?? `#${s.shipperId}`;
-        const a = bump(byShipper, String(s.shipperId), name, 0, 0, 0, false);
-        a.orders += s.orders;
-        a.extra = { trips: Number(a.extra?.trips ?? 0) + s.trips, minutes: Number(a.extra?.minutes ?? 0) + s.totalMinutes, cash: Number(a.extra?.cash ?? 0) };
-      }
-    }
+    const tripKeys = new Map<string, Set<string>>();
     for (const o of rows) {
-      const sid = o.stops[0]?.shipperId;
-      if (sid == null) continue;
-      const a = byShipper.get(String(sid));
-      if (!a) continue;
-      a.revenue += o.total;
-      if (o.paid && o.paymentMethod === 'cash' && o.paidVia === 'delivery') a.extra = { ...a.extra, cash: Number(a.extra?.cash ?? 0) + o.total };
+      const st = o.stops[0];
+      if (st?.shipperId == null) continue;
+      const key = String(st.shipperId);
+      const name = shippers.find((x) => x.id === st.shipperId)?.name ?? `#${st.shipperId}`;
+      const a = bump(byShipper, key, name, o.total, 0);
+      const trips = tripKeys.get(key) ?? new Set<string>();
+      trips.add(`${st.planId}:${st.shipperTrip}`);
+      tripKeys.set(key, trips);
+      const cash = o.paid && o.paymentMethod === 'cash' && o.paidVia === 'delivery' ? o.total : 0;
+      a.extra = { trips: trips.size, minutes: Number(a.extra?.minutes ?? 0) + st.minutes, cash: Number(a.extra?.cash ?? 0) + cash };
     }
 
     // Công nợ theo khách (toàn bộ, không theo kỳ).
