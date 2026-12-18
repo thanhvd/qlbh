@@ -109,6 +109,8 @@ export interface OrderItemView {
 
 export interface OrderView {
   id: number;
+  /** Mã đơn PTN-YYMMDD-NNNN, cấp khi tạo, không đổi. */
+  code: string;
   date: string;
   slotMinutes: number | null;
   customerId: number;

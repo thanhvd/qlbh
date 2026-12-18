@@ -202,6 +202,10 @@ export function DispatchPage() {
                                 <Stack direction="row" justifyContent="space-between" spacing={1}>
                                   <Typography variant="body2" fontWeight={600}>
                                     {s.label.replace(/^.*\(/, '(')} {o?.locationCode}/{o?.room} {o?.customerName}
+                                    <Typography component="span" variant="caption" color="text.secondary" fontWeight={400}>
+                                      {' '}
+                                      {o?.code}
+                                    </Typography>
                                     {s.manual && <PushPinIcon sx={{ fontSize: 14, ml: 0.5, verticalAlign: 'middle' }} titleAccess="Sửa tay" />}
                                     {s.overCap && <WarningIcon color="warning" sx={{ fontSize: 16, ml: 0.5, verticalAlign: 'middle' }} titleAccess="Quá trần" />}
                                   </Typography>

@@ -1,5 +1,5 @@
 // Logic thuần (không DB) để đọc CSV xuất từ Google Sheet: BẢNG GIÁ, SỔ ĐƠN, THU NỢ.
-import { fold, normalizeLocation, parseSlot, splitRoomLocation, todayVN } from '@qlbh/shared';
+import { fold, formatOrderCode, normalizeLocation, parseOrderCode, parseSlot, splitRoomLocation, todayVN } from '@qlbh/shared';
 
 export type DateFormat = 'dmy' | 'mdy';
 export type SheetFile = 'prices' | 'orders' | 'debts';
@@ -252,6 +252,8 @@ export interface ImportOrder {
   delivered: boolean;
   paid: boolean;
   cancelled: boolean;
+  /** Mã đơn cột "Mã đơn" (chuẩn hoá chữ hoa); null = trống/sai dạng → cấp mã mới khi nhập. */
+  code: string | null;
   rows: number[];
 }
 
@@ -298,9 +300,10 @@ const ORDER_COLS = {
   delivered: ['Đã giao'],
   paid: ['Đã thu tiền', 'Đã thu'],
   cancelled: ['Huỷ', 'Hủy'],
+  code: ['Mã đơn'],
 };
-// Cột A..P của SỔ ĐƠN thật khi không đọc được tiêu đề (H = ĐVT, Q = Thu nợ chỉ đọc; cột Huỷ chỉ nhận theo tên).
-const ORDER_POS = { date: 0, ca: 1, name: 2, toa: 3, phong: 4, product: 5, qty: 6, unitPrice: 8, unitProfit: 9, adjustment: 10, amount: 11, profit: 12, note: 13, delivered: 14, paid: 15 };
+// Cột A..R của SỔ ĐƠN thật khi không đọc được tiêu đề (H = ĐVT, Q = Thu nợ chỉ đọc; cột Huỷ chỉ nhận theo tên).
+const ORDER_POS = { date: 0, ca: 1, name: 2, toa: 3, phong: 4, product: 5, qty: 6, unitPrice: 8, unitProfit: 9, adjustment: 10, amount: 11, profit: 12, note: 13, delivered: 14, paid: 15, code: 17 };
 
 const PRICE_COLS = {
   name: ['Món', 'Tên món'],
@@ -407,6 +410,7 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
   const orders = new Map<string, ImportOrder>();
   let prev = null as { date: string; ca: string; name: string; toa: string; phong: string } | null;
   let count = 0;
+  const withCode = new Set<string>(); // khoá đơn có ít nhất một dòng ghi mã
   for (const { row, r } of body) {
     if (isEmptyRow(r)) continue;
     const product = cleanName(cellOf(r, col.product));
@@ -451,6 +455,7 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
         delivered: false,
         paid: false,
         cancelled: false,
+        code: null,
         rows: [],
       };
       if (ca && o.slotMinutes == null) warnings.push({ file: 'orders', row, message: `Không đọc được ca "${ca}"` });
@@ -464,6 +469,18 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
     o.delivered ||= parseBool(cellOf(r, col.delivered));
     o.paid ||= parseBool(cellOf(r, col.paid));
     o.cancelled ||= parseBool(cellOf(r, col.cancelled));
+    // Mọi dòng (món) của một đơn ghi cùng một mã; lấy mã hợp lệ đầu tiên.
+    const rawCode = cellOf(r, col.code);
+    if (rawCode) {
+      withCode.add(key);
+      const pc = parseOrderCode(rawCode);
+      if (!pc) warnings.push({ file: 'orders', row, message: `Mã đơn "${rawCode}" không hợp lệ — cấp mã mới` });
+      else {
+        const code = formatOrderCode(pc.date, pc.n);
+        if (!o.code) o.code = code;
+        else if (o.code !== code) warnings.push({ file: 'orders', row, message: `Mã đơn "${rawCode}" khác mã của đơn (${o.code}) — dùng ${o.code}` });
+      }
+    }
     const amountIn = money(r, col.amount);
     const profitIn = money(r, col.profit);
     if (!product) {
@@ -494,6 +511,14 @@ function parseLedger(text: string, fmtOverride: DateFormat | undefined, kOverrid
     });
     o.sheetRevenue += amountIn != null ? round(amountIn) : round(qty * unitPrice) + rowAdj;
     o.sheetProfit += profitIn != null ? round(profitIn) : round(qty * unitProfit) + rowAdj;
+  }
+  // Sheet có cột "Mã đơn" mà đơn để trống → báo (sheet cũ không có cột thì im lặng).
+  if (col.code >= 0) {
+    for (const o of orders.values()) {
+      if (!o.code && !withCode.has(o.key)) {
+        warnings.push({ file: 'orders', row: o.rows[0], message: 'Thiếu mã đơn — cấp mã mới nếu đơn chưa có mã' });
+      }
+    }
   }
   return { orders: [...orders.values()], fmt, multiplier: k, count };
 }

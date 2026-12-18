@@ -193,7 +193,7 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
 
   return (
     <Dialog open onClose={onClose} fullScreen={mobile} fullWidth maxWidth="md">
-      <DialogTitle sx={{ pb: 1 }}>{order ? `Sửa đơn #${order.id}` : 'Đơn mới'}</DialogTitle>
+      <DialogTitle sx={{ pb: 1 }}>{order ? `Sửa đơn ${order.code}` : 'Đơn mới'}</DialogTitle>
       <DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 } }}>
         <Stack spacing={1.5}>
           <DateBar day={date} onChange={setDate} />

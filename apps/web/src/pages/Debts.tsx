@@ -31,7 +31,7 @@ export function DebtsPage() {
   const { data: rows = [], isLoading } = useQuery({ queryKey: ['debts', filter], queryFn: () => api<OrderView[]>(`/debts?filter=${filter}`) });
   const { data: sum } = useQuery({ queryKey: ['debts', 'summary'], queryFn: () => api<DebtSummary>('/debts/summary') });
 
-  const shown = rows.filter((o) => !q || matches(`${o.customerName} ${o.locationCode ?? ''} ${o.room ?? ''}`, q));
+  const shown = rows.filter((o) => !q || matches(`${o.customerName} ${o.locationCode ?? ''} ${o.room ?? ''} ${o.code}`, q));
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['debts'] });
     qc.invalidateQueries({ queryKey: ['orders'] });
@@ -104,7 +104,7 @@ export function DebtsPage() {
           <ToggleButton value="owing">Còn nợ</ToggleButton>
           <ToggleButton value="all">Cả đã thu / chưa giao</ToggleButton>
         </ToggleButtonGroup>
-        <TextField size="small" placeholder="Tìm khách/phòng" value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: 160 }} />
+        <TextField size="small" placeholder="Tìm khách/phòng/mã" value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: 160 }} />
         {selected.size > 0 && (
           <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => copyMessage([...selected])}>
             Chép tin đòi tiền ({selected.size})
@@ -125,7 +125,7 @@ export function DebtsPage() {
                     {o.customerName}{' '}
                     <Typography component="span" variant="body2" color="text.secondary">
                       {o.locationCode}
-                      {o.room ? `/${o.room}` : ''} · {formatDate(o.date)}
+                      {o.room ? `/${o.room}` : ''} · {formatDate(o.date)} · {o.code}
                       {o.daysOwed ? ` · nợ ${o.daysOwed} ngày` : ''}
                     </Typography>
                   </Typography>

@@ -9,6 +9,7 @@ import {
   DebtSummary,
   DeliveryStatus,
   formatDate,
+  formatOrderCode,
   formatVnd,
   lineTotals,
   OrderView,
@@ -54,6 +55,16 @@ export const ORDER_INCLUDE = {
 
 type OrderFull = Prisma.OrderGetPayload<{ include: typeof ORDER_INCLUDE }>;
 
+/** Cấp mã đơn kế tiếp của ngày giao; dòng bộ đếm bị khoá tới hết transaction nên tạo đồng thời không trùng số. */
+export async function nextOrderCode(tx: Prisma.TransactionClient, date: string) {
+  toDate(date); // ngày sai → 400 trước khi chạm SQL
+  const [{ last }] = await tx.$queryRaw<{ last: number }[]>`
+    INSERT INTO "OrderCodeCounter" ("date", "last") VALUES (${date}::date, 1)
+    ON CONFLICT ("date") DO UPDATE SET "last" = "OrderCodeCounter"."last" + 1
+    RETURNING "last"`;
+  return formatOrderCode(date, last);
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -70,6 +81,7 @@ export class OrdersService {
     const status = debtStatus(debt, today);
     return {
       id: o.id,
+      code: o.code,
       date,
       slotMinutes: o.slotMinutes,
       customerId: o.customerId,
@@ -215,6 +227,7 @@ export class OrdersService {
       const adjustment = dto.adjustment ?? 0;
       const order = await tx.order.create({
         data: {
+          code: await nextOrderCode(tx, dto.date),
           date: toDate(dto.date),
           slotMinutes: dto.slotMinutes ?? null,
           customerId: customer.id,

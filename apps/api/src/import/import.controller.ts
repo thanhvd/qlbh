@@ -2,14 +2,14 @@ import { BadRequestException, Body, Controller, Module, Post, UploadedFiles, Use
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { fold } from '@qlbh/shared';
+import { fold, parseOrderCode } from '@qlbh/shared';
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import { AuditService } from '../common/audit.service';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { EventsGateway } from '../common/events.gateway';
 import { isoDate, PrismaService, toDate } from '../common/prisma.service';
 import { OrdersModule } from '../orders/orders.controller';
-import { OrdersService } from '../orders/orders.service';
+import { nextOrderCode, OrdersService } from '../orders/orders.service';
 import { analyze, Analysis, canonicalName, cleanName, customerKey, CustomerMergeDecision, DateFormat, ProductMapRow, sheetDayTotals } from './parse';
 
 export class ImportDto {
@@ -147,6 +147,18 @@ export class ImportController {
           customers.find((x) => x.locationCode === loc && x.room === room && [x.name, ...x.aliases].some((n) => fold(n) === fold(name)));
         const aliasAdds = new Map<number, Set<string>>();
 
+        // Bộ đếm mã mỗi ngày ≥ số lớn nhất trên sheet, để mã cấp mới (đơn thiếu mã, đơn tạo sau) không đụng mã sheet.
+        const maxOfDay = new Map<string, number>();
+        for (const o of a.orders) {
+          const pc = o.code ? parseOrderCode(o.code) : null;
+          if (pc && pc.n > (maxOfDay.get(pc.date) ?? 0)) maxOfDay.set(pc.date, pc.n);
+        }
+        for (const [date, n] of maxOfDay) {
+          await tx.$executeRaw`
+            INSERT INTO "OrderCodeCounter" ("date", "last") VALUES (${date}::date, ${n})
+            ON CONFLICT ("date") DO UPDATE SET "last" = GREATEST("OrderCodeCounter"."last", EXCLUDED."last")`;
+        }
+
         for (const o of a.orders) {
           const name = canonicalName(o.name, o.locationCode, o.room, merges);
           const ck = customerKey(name, o.locationCode, o.room);
@@ -189,10 +201,25 @@ export class ImportController {
             debtNote: d?.note ?? null,
             pickup: cust.pickup,
           };
+          // Mã: lấy mã sheet nếu chưa thuộc đơn khác; không thì giữ mã hiện có hoặc cấp mới.
+          const existing = await tx.order.findUnique({ where: { importKey: o.key }, select: { id: true, code: true } });
+          let code = existing?.code;
+          if (o.code && o.code !== code) {
+            const owner = await tx.order.findUnique({ where: { code: o.code }, select: { id: true } });
+            if (!owner) code = o.code;
+            else {
+              a.warnings.push({
+                file: 'orders',
+                row: o.rows[0],
+                message: `Mã đơn "${o.code}" đã là mã của đơn #${owner.id} — ${code ? `giữ mã ${code}` : 'cấp mã mới'}`,
+              });
+            }
+          }
+          code ??= await nextOrderCode(tx, o.date);
           const order = await tx.order.upsert({
             where: { importKey: o.key },
-            create: { ...data, importKey: o.key, createdById: user.id },
-            update: { ...data, version: { increment: 1 } },
+            create: { ...data, code, importKey: o.key, createdById: user.id },
+            update: { ...data, code, version: { increment: 1 } },
           });
           await tx.orderItem.deleteMany({ where: { orderId: order.id } });
           if (o.items.length) {

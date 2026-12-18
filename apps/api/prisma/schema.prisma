@@ -95,6 +95,7 @@ model DeliverySlot {
 
 model Order {
   id               Int            @id @default(autoincrement())
+  code             String         @unique // PTN-YYMMDD-NNNN, cấp một lần khi tạo
   date             DateTime       @db.Date
   slotMinutes      Int?
   customerId       Int
@@ -128,6 +129,12 @@ model Order {
 
   @@index([date])
   @@index([customerId])
+}
+
+/// Số thứ tự mã đơn đã cấp cuối cùng của mỗi ngày giao (không giảm, mã không cấp lại).
+model OrderCodeCounter {
+  date DateTime @id @db.Date
+  last Int
 }
 
 model OrderItem {

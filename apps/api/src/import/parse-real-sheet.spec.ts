@@ -3,10 +3,11 @@ import { analyze, sheetDayTotals } from './parse';
 // Header và dữ liệu thật của sheet "Đơn Phượng Tiểu Nhị" (đọc ngày 27/11/2026).
 describe('analyze — định dạng sheet thật', () => {
   const orders = [
-    'Ngày,Ca,Khách hàng,Tòa,Phòng,Món,SL,ĐVT,Đơn giá,Lãi/ĐVT,± Điều chỉnh (đ),Thành tiền,Lãi,Giờ giao / Ghi chú,Đã giao,Đã thu tiền,Thu nợ',
-    '09/11/2026,,Lại Thị Thanh Hoa,H31,1014,Giò lụa (theo kg),0.26,kg,"180,000 ₫","60,000 ₫",-800 ₫,"46,000 ₫","14,800 ₫",(điều chỉnh khớp sheet cũ),TRUE,FALSE,Còn nợ',
-    '20/11/2026,6h15,Quang Hợp,H31,3312,Trứng ngải,1,quả,"15,000 ₫","8,000 ₫",,"15,000 ₫","8,000 ₫",6h10,TRUE,TRUE,',
-    ',,,,,,,,,,,,,,FALSE,FALSE,',
+    'Ngày,Ca,Khách hàng,Tòa,Phòng,Món,SL,ĐVT,Đơn giá,Lãi/ĐVT,± Điều chỉnh (đ),Thành tiền,Lãi,Giờ giao / Ghi chú,Đã giao,Đã thu tiền,Thu nợ,Mã đơn',
+    '09/11/2026,,Lại Thị Thanh Hoa,H31,1014,Giò lụa (theo kg),0.26,kg,"180,000 ₫","60,000 ₫",-800 ₫,"46,000 ₫","14,800 ₫",(điều chỉnh khớp sheet cũ),TRUE,FALSE,Còn nợ,PTN-261109-0004',
+    '20/11/2026,6h15,Quang Hợp,H31,3312,Trứng ngải,1,quả,"15,000 ₫","8,000 ₫",,"15,000 ₫","8,000 ₫",6h10,TRUE,TRUE,,PTN-261120-0012',
+    '20/11/2026,6h15,Quang Hợp,H31,3312,Trứng ngải,1,quả,"15,000 ₫","8,000 ₫",,"15,000 ₫","8,000 ₫",,TRUE,TRUE,,PTN-261120-0012',
+    ',,,,,,,,,,,,,,FALSE,FALSE,,',
   ].join('\n');
   const prices = [
     'Tên món,Nhóm,ĐVT,Giá bán (đ),Lãi / ĐVT (đ),Giá vốn (đ),% Lãi,Áp dụng từ ngày,Ngừng bán,Ghi chú',
@@ -38,6 +39,13 @@ describe('analyze — định dạng sheet thật', () => {
     expect(a.orders.find((x) => x.name === 'Quang Hợp')!.notes).toEqual(['6h10']);
     expect(a.debts[0]).toMatchObject({ reminderCount: 2, remindedAt: '2026-11-25', note: 'hẹn tuần sau' });
     expect(a.warnings).toEqual([]);
+  });
+
+  it('cột R "Mã đơn": các dòng của một đơn dùng chung mã', () => {
+    expect(a.orders.map((o) => [o.name, o.code, o.items.length])).toEqual([
+      ['Lại Thị Thanh Hoa', 'PTN-261109-0004', 1],
+      ['Quang Hợp', 'PTN-261120-0012', 2],
+    ]);
   });
 
   it('BẢNG GIÁ: cột có "(đ)", ngày áp dụng, giữ cả 2 mức giá cùng tên', () => {

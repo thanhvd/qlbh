@@ -129,3 +129,29 @@ describe('analyze', () => {
     expect(a.warnings).toEqual([{ file: 'orders', row: 6, message: 'Không đọc được ngày "oops"' }]);
   });
 });
+
+describe('mã đơn (cột "Mã đơn")', () => {
+  const head = 'Ngày,Ca,Khách,Tòa,Phòng,Món,SL,Đơn giá,Thành tiền,Mã đơn';
+  const run = (...rows: string[]) => analyze({ orders: [head, ...rows].join('\n'), today: '2026-12-18' });
+
+  it('mã hợp lệ được giữ, chuẩn hoá chữ hoa', () => {
+    const a = run('12/11/2026,6h,Hoài Trần,H2,2601,Cánh gà,1,25,25,ptn-261211-0002', '12/11/2026,6h,Hoài Trần,H2,2601,Xôi,1,15,15,PTN-261211-0002');
+    expect(a.orders.map((o) => o.code)).toEqual(['PTN-261211-0002']);
+    expect(a.warnings).toEqual([]);
+  });
+  it('mã sai dạng → cảnh báo, để trống cho cấp mới', () => {
+    const a = run(...Array(13).fill(',,,,,,,,,'), '12/11/2026,6h,Lan,H2,2404,Cánh gà,1,25,25,PTN-2612-2');
+    expect(a.orders[0].code).toBeNull();
+    expect(a.warnings).toEqual([{ file: 'orders', row: 15, message: 'Mã đơn "PTN-2612-2" không hợp lệ — cấp mã mới' }]);
+  });
+  it('2 dòng một đơn ghi mã khác nhau → lấy mã dòng đầu, cảnh báo dòng sau', () => {
+    const a = run('12/11/2026,6h,Lan,H2,2404,Cánh gà,1,25,25,PTN-261211-0002', '12/11/2026,6h,Lan,H2,2404,Xôi,1,15,15,PTN-261211-0003');
+    expect(a.orders[0].code).toBe('PTN-261211-0002');
+    expect(a.warnings).toEqual([{ file: 'orders', row: 3, message: 'Mã đơn "PTN-261211-0003" khác mã của đơn (PTN-261211-0002) — dùng PTN-261211-0002' }]);
+  });
+  it('có cột mà đơn để trống → cảnh báo', () => {
+    const a = run('12/11/2026,6h,Lan,H2,2404,Cánh gà,1,25,25,');
+    expect(a.orders[0].code).toBeNull();
+    expect(a.warnings).toEqual([{ file: 'orders', row: 2, message: 'Thiếu mã đơn — cấp mã mới nếu đơn chưa có mã' }]);
+  });
+});

@@ -195,7 +195,11 @@ export function PrepPage() {
                       </b>
                     </TableCell>
                     <TableCell sx={{ px: 1 }}>
-                      <b>{o.customerName}</b> — {itemsSummary(o)}
+                      <b>{o.customerName}</b>{' '}
+                      <Typography component="span" variant="caption" color="text.secondary">
+                        {o.code}
+                      </Typography>{' '}
+                      — {itemsSummary(o)}
                       {o.note && (
                         <Typography variant="caption" component="div" color="text.secondary">
                           {o.note}

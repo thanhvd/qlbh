@@ -100,6 +100,7 @@ export function OrderCard({
               {o.room ? `/${o.room}` : ''}
               {showDate ? ` · ${dayjs(o.date).format('DD/MM')}` : ''}
               {o.pickup ? ' · Tự lấy' : ''}
+              {` · ${o.code}`}
             </Typography>
           </Typography>
           <Typography variant="body2">{itemsSummary(o)}</Typography>
@@ -197,7 +198,7 @@ export function OrdersPage() {
   const shown = useMemo(
     () =>
       orders
-        .filter((o) => !filter.q || matches(`${o.customerName} ${o.room ?? ''} ${o.locationCode ?? ''}`, filter.q))
+        .filter((o) => !filter.q || matches(`${o.customerName} ${o.room ?? ''} ${o.locationCode ?? ''} ${o.code}`, filter.q))
         .filter((o) => !filter.slot || String(o.slotMinutes ?? 'none') === filter.slot)
         .filter((o) => !filter.loc || o.locationCode === filter.loc)
         .filter((o) => !filter.shipper || String(o.shipperId) === filter.shipper)
@@ -275,7 +276,7 @@ export function OrdersPage() {
       </StatRow>
 
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-        <TextField size="small" placeholder="Tìm tên/phòng" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} sx={{ width: 150 }} />
+        <TextField size="small" placeholder="Tìm tên/phòng/mã" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} sx={{ width: 150 }} />
         <TextField select size="small" label="Ca" value={filter.slot} onChange={(e) => setFilter({ ...filter, slot: e.target.value })} sx={{ width: 110 }}>
           <MenuItem value="">Tất cả</MenuItem>
           {slotsInDay.map((s) => (
