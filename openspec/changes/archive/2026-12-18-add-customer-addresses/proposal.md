@@ -9,9 +9,10 @@ Doc §4 (bảng customers) ghi "địa chỉ mặc định (tòa, phòng)" và "
 - Khách có thêm danh sách địa chỉ phụ (tòa, phòng) bên cạnh địa chỉ mặc định hiện có. Màn Khách hàng thêm/xoá địa chỉ phụ; API khách trả và nhận `addresses`.
 - Tìm khách (màn Khách hàng và ô chọn khách trên form đơn) khớp cả tòa/phòng của địa chỉ phụ.
 - Form đơn: chọn khách vẫn tự điền địa chỉ mặc định như doc §6; khách có địa chỉ phụ thì hiện các địa chỉ dạng nút để chọn nhanh. Đơn vẫn lưu một tòa/phòng như hiện nay.
-- Ghép khách: địa chỉ phụ của khách bị gộp chuyển sang khách giữ lại.
+- Ghép khách: địa chỉ phụ và địa chỉ mặc định của khách bị gộp thành địa chỉ phụ của khách giữ lại (bỏ trùng), ghi chú khác thì nối thêm — sửa luôn #26.
+- Tạo/sửa khách cắt khoảng trắng hai đầu tên như form đơn — sửa luôn #25.
 
-Ngoài phạm vi: tự thêm địa chỉ mới của đơn vào danh sách của khách; đổi địa chỉ mặc định bằng một nút; giữ địa chỉ mặc định của khách bị gộp khi ghép (liên quan #26 — sửa theo issue đó, có thể dùng chính danh sách địa chỉ phụ này).
+Ngoài phạm vi: tự thêm địa chỉ mới của đơn vào danh sách của khách; đổi địa chỉ mặc định bằng một nút.
 
 ## Capabilities
 
@@ -21,7 +22,7 @@ Ngoài phạm vi: tự thêm địa chỉ mới của đơn vào danh sách củ
 
 ### Modified Capabilities
 
-- `customers`: thêm địa chỉ phụ; danh sách khách trả `addresses`; tìm khách khớp mọi địa chỉ; ghép khách chuyển địa chỉ phụ.
+- `customers`: thêm địa chỉ phụ; danh sách khách trả `addresses`; tìm khách khớp mọi địa chỉ; ghép khách giữ địa chỉ và ghi chú của khách bị gộp; trim tên khách.
 - `orders`: form đơn cho chọn địa chỉ của khách.
 
 ## Impact
@@ -31,4 +32,4 @@ Ngoài phạm vi: tự thêm địa chỉ mới của đơn vào danh sách củ
 - Shared: `packages/shared/src/api.ts` (`CustomerView.addresses`).
 - Web: `apps/web/src/pages/Customers.tsx` (quản lý địa chỉ phụ, tìm), `apps/web/src/pages/OrderForm.tsx` (lọc gợi ý, nút chọn địa chỉ).
 - Không đổi đơn hàng, xếp ship, soạn hàng (vẫn dùng tòa/phòng trên đơn).
-- Liên quan #25 (trim tên khi tạo khách) và #26 (ghép khách mất tòa/phòng) — cùng file, không gộp.
+- Sửa #25 (trim tên khi tạo khách) và #26 (ghép khách mất tòa/phòng/ghi chú) trong cùng change vì cùng file.

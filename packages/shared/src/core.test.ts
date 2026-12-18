@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  customerSearchText,
   debtColor,
   debtStatus,
   fold,
@@ -23,6 +24,13 @@ describe('text', () => {
     expect(matches('Ngô nếp', 'ngo nep')).toBe(true);
     expect(matches('Cánh gà nướng', 'canh ga')).toBe(true);
     expect(matches('Cánh gà nướng', 'ngo')).toBe(false);
+  });
+  it('tìm khách theo mọi địa chỉ', () => {
+    const c = { name: 'C Mi', aliases: ['Mi béo'], locationCode: 'H2', room: '707', phone: null, addresses: [{ locationCode: 'H31', room: '1203' }] };
+    expect(matches(customerSearchText(c), '1203')).toBe(true);
+    expect(matches(customerSearchText(c), 'mi h31')).toBe(true);
+    expect(matches(customerSearchText(c), 'beo 707')).toBe(true);
+    expect(matches(customerSearchText({ ...c, addresses: [] }), '1203')).toBe(false);
   });
   it('chuẩn hoá tòa và tách phòng', () => {
     expect(normalizeLocation('H3.1')).toBe('H31');

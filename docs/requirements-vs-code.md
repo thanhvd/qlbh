@@ -112,7 +112,7 @@ Các điểm **Khác** đã được chốt trong README (không cần sửa): �
 | 4 | products: tên, nhóm, ĐVT, loại giá lẻ/sỉ, SL lẻ, đang bán, ghi chú | Khác | `catalog` | Không có loại giá trên món: bậc giá nằm ở `Price.tier` và `Customer.priceTier`; thêm `sortOrder` |
 | 4 | prices: món, ngày áp dụng, giá bán, lãi (hoặc giá vốn), người tạo; giá hiệu lực = ngày lớn nhất ≤ ngày đơn | Đúng | `catalog` | `Price` + `resolvePrice`; thêm `tier`, unique (món, tier, ngày) |
 | 4 | customers: tên, alias, SĐT, loại, địa chỉ mặc định, ghi chú | Đúng | `customers` | Thêm priceTier, defaultSlot, pickup, archived |
-| 4 | Một khách có nhiều địa chỉ | Chưa làm | `customers` | Chỉ địa chỉ mặc định + sửa riêng trên đơn (README "Chưa làm") |
+| 4 | Một khách có nhiều địa chỉ | Đúng | `customers`, `orders` | Địa chỉ mặc định + danh sách địa chỉ phụ; form đơn có nút chọn địa chỉ; tìm khách khớp mọi địa chỉ |
 | 4 | locations: mã, tên, phút/đơn, Xa/Gần, thứ tự | Đúng | `config` | `Location` |
 | 4 | delivery_slots: mã, giờ thật, buổi sáng/tối, đang dùng; hiển thị "6h30" | Đúng | `config` | `DeliverySlot.minutes` là khoá (không có mã riêng); `slotLabel` |
 | 4 | orders: mã đơn PTN-YYMMDD-NNNN duy nhất, không đổi | Chưa làm | `orders` | `Order` chỉ có `id` tự tăng, không có mã đơn |

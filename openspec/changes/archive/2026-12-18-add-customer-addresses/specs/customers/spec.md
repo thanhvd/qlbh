@@ -21,6 +21,25 @@ Ngoài địa chỉ mặc định (`locationCode`, `room`), mỗi khách SHALL c
 
 ## MODIFIED Requirements
 
+### Requirement: Tạo và sửa khách
+Người dùng `admin` hoặc `entry` SHALL tạo khách qua `POST /api/customers` (`name` bắt buộc; `aliases` mặc định rỗng; các trường khác theo mặc định của DB: `type` `resident`, `priceTier` `retail`, `pickup` false) và sửa một phần qua `PATCH /api/customers/:id`. `name` SHALL được cắt khoảng trắng hai đầu khi tạo và sửa (như khách mới tạo từ form đơn); tên rỗng sau khi cắt MUST bị từ chối với 400. Khi sửa chỉ một trong hai trường tòa/phòng, hệ thống MUST lấy giá trị còn lại từ bản ghi hiện có để kiểm tra địa chỉ. Đánh dấu `archived` SHALL ẩn khách khỏi ô chọn khách nhưng không xoá. Không có API xoá khách.
+
+#### Scenario: Thêm khách mới
+- **WHEN** người nhập đơn tạo khách "Chị Lan" tòa "H2" phòng "2404"
+- **THEN** khách được tạo và trả về dạng `CustomerView`
+
+#### Scenario: Tên có khoảng trắng thừa
+- **WHEN** người dùng tạo khách với tên "  Chị Lan  "
+- **THEN** khách được lưu với tên "Chị Lan"
+
+#### Scenario: Tên chỉ có khoảng trắng
+- **WHEN** người dùng tạo khách với tên "   "
+- **THEN** hệ thống trả 400 và không tạo khách
+
+#### Scenario: Lưu trữ khách
+- **WHEN** người dùng sửa khách với `archived = true`
+- **THEN** khách không còn trong `GET /api/customers` nhưng vẫn có trong `GET /api/customers?all=1`
+
 ### Requirement: Danh sách khách
 Hệ thống SHALL trả toàn bộ khách qua `GET /api/customers` (vai trò `admin`, `entry`), sắp theo tên, mặc định bỏ khách đã lưu trữ (`archived`); với `?all=1` MUST trả cả khách đã lưu trữ. Mỗi khách gồm `id`, `name`, `aliases`, `phone`, `type` (`resident` | `company` | `shop` | `other`), `locationCode`, `room`, `addresses` (danh sách địa chỉ phụ, rỗng nếu không có), `priceTier` (`retail` | `wholesale`), `defaultSlot`, `pickup`, `note`, `archived`. Web tải một lần và lọc trên máy.
 
@@ -52,7 +71,7 @@ Tìm kiếm SHALL so khớp không dấu và không phân biệt hoa thường (
 - **THEN** "C Mi" xuất hiện trong kết quả
 
 ### Requirement: Ghép khách trùng
-Admin SHALL ghép hai khách qua `POST /api/customers/merge` với `keepId` và `mergeId`; hai id trùng nhau MUST trả 400 "Chọn hai khách khác nhau". Trong một transaction, hệ thống SHALL chuyển mọi đơn của khách bị gộp sang khách giữ lại, chuyển các địa chỉ phụ của khách bị gộp sang khách giữ lại (bỏ địa chỉ trùng với địa chỉ của khách giữ lại), thêm tên và các tên gọi khác của khách bị gộp vào `aliases` của khách giữ lại (bỏ trùng, bỏ giá trị bằng tên khách giữ lại), lấy SĐT của khách bị gộp nếu khách giữ lại chưa có, rồi xoá khách bị gộp. Nút "Ghép khách" trên web chỉ hiện với admin.
+Admin SHALL ghép hai khách qua `POST /api/customers/merge` với `keepId` và `mergeId`; hai id trùng nhau MUST trả 400 "Chọn hai khách khác nhau". Trong một transaction, hệ thống SHALL chuyển mọi đơn của khách bị gộp sang khách giữ lại, thêm địa chỉ mặc định (nếu có tòa) và các địa chỉ phụ của khách bị gộp làm địa chỉ phụ của khách giữ lại (bỏ địa chỉ trùng với địa chỉ mặc định hoặc địa chỉ phụ của khách giữ lại, hoặc trùng nhau), thêm tên và các tên gọi khác của khách bị gộp vào `aliases` của khách giữ lại (bỏ trùng, bỏ giá trị bằng tên khách giữ lại), lấy SĐT của khách bị gộp nếu khách giữ lại chưa có; nếu khách giữ lại chưa có địa chỉ mặc định (cả tòa và phòng trống) thì lấy địa chỉ mặc định của khách bị gộp làm địa chỉ mặc định thay vì địa chỉ phụ; nếu ghi chú của khách bị gộp khác ghi chú của khách giữ lại thì nối vào sau, ngăn bởi "; "; rồi xoá khách bị gộp. Nút "Ghép khách" trên web chỉ hiện với admin.
 
 #### Scenario: Ghép hai khách
 - **WHEN** admin ghép "Lan 2404" (bị gộp, có 5 đơn) vào "Chị Lan" (giữ lại, chưa có SĐT)
@@ -65,3 +84,11 @@ Admin SHALL ghép hai khách qua `POST /api/customers/merge` với `keepId` và 
 #### Scenario: Ghép khách có địa chỉ phụ
 - **WHEN** admin ghép khách bị gộp có địa chỉ phụ H4/0805 và H31/1203 vào khách giữ lại đã có địa chỉ phụ H31/1203
 - **THEN** khách giữ lại có địa chỉ phụ H31/1203 và H4/0805, không có địa chỉ trùng
+
+#### Scenario: Giữ địa chỉ mặc định và ghi chú của khách bị gộp
+- **WHEN** admin ghép khách bị gộp (mặc định H4/0805, ghi chú "để bảo vệ") vào khách giữ lại (mặc định H2/2404, ghi chú "gọi trước")
+- **THEN** khách giữ lại vẫn có địa chỉ mặc định H2/2404, có thêm địa chỉ phụ H4/0805 và ghi chú "gọi trước; để bảo vệ"
+
+#### Scenario: Khách giữ lại chưa có địa chỉ
+- **WHEN** admin ghép khách bị gộp (mặc định H4/0805) vào khách giữ lại chưa có tòa, phòng
+- **THEN** khách giữ lại có địa chỉ mặc định H4/0805

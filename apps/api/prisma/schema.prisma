@@ -79,6 +79,18 @@ model Customer {
   archived     Boolean  @default(false)
   createdAt    DateTime @default(now())
   orders       Order[]
+  addresses    CustomerAddress[]
+}
+
+/// Địa chỉ phụ của khách; địa chỉ mặc định vẫn ở Customer.locationCode/room.
+model CustomerAddress {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  locationCode String
+  room         String?
+
+  @@index([customerId])
 }
 
 model Location {

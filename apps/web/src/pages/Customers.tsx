@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import DeleteIcon from '@mui/icons-material/Close';
 import MergeIcon from '@mui/icons-material/MergeType';
 import {
   Alert,
@@ -11,12 +12,13 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Stack,
   TextField,
 } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
-import { CustomerView, matches, slotLabel } from '@qlbh/shared';
+import { CustomerView, customerSearchText, matches, slotLabel, splitRoomLocation } from '@qlbh/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errMsg, isAdmin, useMe } from '../api';
@@ -28,7 +30,13 @@ function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () 
   const qc = useQueryClient();
   const { data: config } = useConfig();
   const [f, setF] = useState({ ...c, aliasesText: (c.aliases ?? []).join(', ') });
+  const [extra, setExtra] = useState((c.addresses ?? []).map((a) => ({ locationCode: a.locationCode, room: a.room ?? '' })));
   const [error, setError] = useState('');
+  const setAddr = (i: number, a: { locationCode: string; room: string }) => setExtra(extra.map((x, j) => (j === i ? a : x)));
+  const setAddrRoom = (i: number, v: string) => {
+    const split = splitRoomLocation(v);
+    setAddr(i, split ? { locationCode: split.location, room: split.room } : { ...extra[i], room: v });
+  };
   const save = async () => {
     const { aliasesText, id, ...rest } = f;
     const body = {
@@ -42,6 +50,7 @@ function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () 
       pickup: !!rest.pickup,
       note: rest.note || null,
       archived: !!rest.archived,
+      addresses: extra.filter((a) => a.locationCode || a.room.trim()).map((a) => ({ locationCode: a.locationCode || null, room: a.room || null })),
     };
     try {
       await api(id ? `/customers/${id}` : '/customers', { method: id ? 'PATCH' : 'POST', body });
@@ -80,6 +89,27 @@ function CustomerDialog({ c, onClose }: { c: Partial<CustomerView>; onClose: () 
             <TextField label="Phòng" value={f.room ?? ''} onChange={(e) => setF({ ...f, room: e.target.value })} sx={{ width: 110 }} />
             <TextField label="Ca hay dùng" value={f.defaultSlot == null ? '—' : slotLabel(f.defaultSlot)} helperText="Tính từ đơn" slotProps={{ input: { readOnly: true } }} sx={{ flex: 1 }} />
           </Stack>
+          {extra.map((a, i) => (
+            <Stack key={i} direction="row" spacing={1} alignItems="center">
+              <TextField select size="small" label="Tòa khác" value={a.locationCode} onChange={(e) => setAddr(i, { ...a, locationCode: e.target.value })} sx={{ width: 120 }}>
+                <MenuItem value="">—</MenuItem>
+                {config?.locations.map((l) => (
+                  <MenuItem key={l.code} value={l.code}>
+                    {l.code}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField size="small" label="Phòng" value={a.room} onChange={(e) => setAddrRoom(i, e.target.value)} sx={{ width: 110 }} />
+              <IconButton aria-label="Xoá địa chỉ" onClick={() => setExtra(extra.filter((_, j) => j !== i))}>
+                <DeleteIcon />
+              </IconButton>
+            </Stack>
+          ))}
+          <Box>
+            <Button size="small" startIcon={<AddIcon />} onClick={() => setExtra([...extra, { locationCode: '', room: '' }])}>
+              Địa chỉ khác
+            </Button>
+          </Box>
           <Stack direction="row" spacing={1} alignItems="center">
             <TextField select label="Mức giá" value={f.priceTier ?? 'retail'} onChange={(e) => setF({ ...f, priceTier: e.target.value as CustomerView['priceTier'] })} sx={{ width: 120 }}>
               <MenuItem value="retail">Lẻ</MenuItem>
@@ -150,7 +180,7 @@ export function CustomersPage() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Partial<CustomerView> | null>(null);
   const [merging, setMerging] = useState(false);
-  const rows = customers.filter((c) => !q || matches([c.name, ...c.aliases, c.locationCode, c.room, c.phone].join(' '), q));
+  const rows = customers.filter((c) => !q || matches(customerSearchText(c), q));
   const cols: GridColDef<CustomerView>[] = [
     { field: 'name', headerName: 'Tên', flex: 1.5, minWidth: 130 },
     { field: 'locationCode', headerName: 'Tòa', width: 70 },

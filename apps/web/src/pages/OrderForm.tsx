@@ -26,6 +26,7 @@ import {
 } from '@mui/material';
 import {
   CustomerView,
+  customerSearchText,
   daysBetween,
   formatVnd,
   matches,
@@ -238,7 +239,7 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
             filterOptions={(opts, s) => {
               const hits = opts
                 .filter((c) => c.id !== NEW)
-                .filter((c) => !s.inputValue || matches([c.name, ...c.aliases, c.locationCode, c.room, c.phone].join(' '), s.inputValue))
+                .filter((c) => !s.inputValue || matches(customerSearchText(c), s.inputValue))
                 .slice(0, 30);
               return s.inputValue ? [...hits, { id: NEW, name: s.inputValue, inputValue: s.inputValue } as CustomerView & { inputValue: string }] : hits;
             }}
@@ -266,6 +267,22 @@ export function OrderForm({ order, date: initialDate, onClose }: { order?: Order
             <Stack direction="row" spacing={1}>
               <TextField size="small" label="Tên khách mới" value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} sx={{ flex: 2 }} />
               <TextField size="small" label="SĐT (tuỳ chọn)" value={newCustomer.phone} inputMode="tel" onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} sx={{ flex: 1 }} />
+            </Stack>
+          )}
+
+          {!!customer?.addresses.length && (
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+              {[{ locationCode: customer.locationCode ?? '', room: customer.room }, ...customer.addresses].map((a, i) => (
+                <Chip
+                  key={i}
+                  label={`${a.locationCode}${a.room ? `/${a.room}` : ''}`}
+                  color={a.locationCode === locationCode && (a.room ?? '') === room ? 'primary' : 'default'}
+                  onClick={() => {
+                    setLocationCode(a.locationCode);
+                    setRoom(a.room ?? '');
+                  }}
+                />
+              ))}
             </Stack>
           )}
 

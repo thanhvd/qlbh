@@ -57,6 +57,8 @@ export interface CustomerView {
   type: CustomerType;
   locationCode: string | null;
   room: string | null;
+  /** Địa chỉ phụ; địa chỉ mặc định là locationCode/room. */
+  addresses: { id: number; locationCode: string; room: string | null }[];
   priceTier: PriceTier;
   defaultSlot: number | null;
   pickup: boolean;

@@ -14,6 +14,18 @@ export function matches(text: string, query: string): boolean {
   return fold(query).split(/\s+/).filter(Boolean).every((w) => t.includes(w));
 }
 
+/** Văn bản để tìm khách: tên, tên khác, mọi địa chỉ (mặc định + phụ), SĐT. */
+export function customerSearchText(c: {
+  name: string;
+  aliases: string[];
+  locationCode: string | null;
+  room: string | null;
+  phone: string | null;
+  addresses?: { locationCode: string; room: string | null }[];
+}): string {
+  return [c.name, ...c.aliases, c.locationCode, c.room, ...(c.addresses ?? []).flatMap((a) => [a.locationCode, a.room]), c.phone].join(' ');
+}
+
 /**
  * Chuẩn hoá mã tòa: "H3.1" → "H31", "HH4" → "H4", "h 2" → "H2", "cty k" → "CTY K".
  * Mã không phải dạng Hxx chỉ được viết hoa + gộp khoảng trắng.

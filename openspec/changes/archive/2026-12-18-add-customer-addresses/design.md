@@ -17,7 +17,8 @@
 3. **Kiểm tra dùng lại `cleanAddress`**, thêm "Địa chỉ phụ cần có tòa"; bỏ trùng sau chuẩn hoá (so cặp tòa|phòng, gồm cả địa chỉ mặc định).
 4. **Danh sách khách** dùng `include: { addresses: true }`; `customerView` trả `addresses` (mặc định `[]`).
 5. **Form đơn**: `filterOptions` ghép thêm tòa/phòng của `c.addresses`; dưới ô khách hiện `Chip` cho [mặc định, ...addresses] khi `addresses.length > 0`; chip đang chọn = chip trùng tòa/phòng hiện tại trên form.
-6. **Ghép khách**: trong transaction hiện có, `customerAddress.updateMany` đổi `customerId` cho địa chỉ phụ không trùng, xoá phần trùng, trước khi xoá khách bị gộp. Không thêm địa chỉ mặc định của khách bị gộp (đó là phạm vi #26).
+6. **Ghép khách** (gồm #26): trong transaction hiện có, tạo cho khách giữ lại các địa chỉ phụ mới từ địa chỉ mặc định (nếu có tòa) và địa chỉ phụ của khách bị gộp, bỏ phần trùng với mọi địa chỉ của khách giữ lại; địa chỉ phụ cũ của khách bị gộp xoá theo khách (`onDelete: Cascade`). Khách giữ lại chưa có địa chỉ mặc định thì lấy địa chỉ mặc định của khách bị gộp (giống SĐT). Ghi chú của khách bị gộp khác ghi chú khách giữ lại thì nối bằng "; ".
+7. **Trim tên** (#25): `@Transform` trim `name` trong DTO tạo/sửa trước `@MinLength(1)`, nên tên toàn khoảng trắng bị 400.
 
 ## Risks / Trade-offs
 
